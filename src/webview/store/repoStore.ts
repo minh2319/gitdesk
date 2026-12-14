@@ -316,6 +316,26 @@ let pendingTabDuringInit: { tab: MainWorkspaceTab; repoRoot?: string; pathFilter
 let refreshInFlight = false;
 let refreshQueued: { preserveSelection: boolean; background: boolean } | null = null;
 
+function activeHunkStillNearby(
+  prevDoc: DiffDocument | null,
+  prevActiveIdx: number,
+  nextDoc: DiffDocument,
+): boolean {
+  if (!prevDoc || nextDoc.hunks.length === 0) {
+    return true;
+  }
+  const prevActive = prevDoc.hunks[prevActiveIdx];
+  if (!prevActive) {
+    return false;
+  }
+  const margin = 5;
+  return nextDoc.hunks.some(
+    (h) =>
+      (h.rightStart <= prevActive.rightEnd + margin && h.rightEnd >= prevActive.rightStart - margin) ||
+      (h.leftStart <= prevActive.leftEnd + margin && h.leftEnd >= prevActive.leftStart - margin),
+  );
+}
+
 function isDiffDocEqual(a: DiffDocument | null, b: DiffDocument): boolean {
   if (!a || a.kind !== b.kind || a.path !== b.path || a.origPath !== b.origPath) {
     return false;
@@ -514,14 +534,19 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         set({ loadingDiff: false });
         return;
       }
-      if (background && isSameFile && isDiffDocEqual(get().diffDoc, doc)) {
+      const currentDoc = get().diffDoc;
+      if (background && isSameFile && isDiffDocEqual(currentDoc, doc)) {
         set({ loadingDiff: false });
         return;
       }
+      const keepBackgroundScroll =
+        isSameFile && background && activeHunkStillNearby(currentDoc, get().activeHunkIndex, doc);
       const nextHunkIdx = isSameFile
-        ? doc.hunks.length === 0
+        ? !keepBackgroundScroll && background
           ? 0
-          : Math.min(get().activeHunkIndex, doc.hunks.length - 1)
+          : doc.hunks.length === 0
+            ? 0
+            : Math.min(get().activeHunkIndex, doc.hunks.length - 1)
         : initialHunkPosition === 'last' && doc.hunks.length > 0
           ? doc.hunks.length - 1
           : 0;
@@ -532,7 +557,7 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         draftRightContent: doc.rightContent,
         hasUnsavedChanges: false,
         activeHunkIndex: nextHunkIdx,
-        hunkNavSeq: isSameFile && background ? get().hunkNavSeq : get().hunkNavSeq + 1,
+        hunkNavSeq: keepBackgroundScroll ? get().hunkNavSeq : get().hunkNavSeq + 1,
         expandedFoldIds: !isSameFile ? [] : get().expandedFoldIds,
         blameLines: !isSameFile ? [] : get().blameLines,
         loadingDiff: false,
@@ -793,7 +818,13 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
                 set({ pendingSwitchRepo: null });
                 await state.refreshStatus(true);
               }
-              await get().requestSelectFile(evt.path);
+              if (get().selectedPath === evt.path) {
+                if (!get().hasUnsavedChanges) {
+                  set({ activeHunkIndex: 0, hunkNavSeq: get().hunkNavSeq + 1 });
+                }
+              } else {
+                await get().requestSelectFile(evt.path);
+              }
             })();
           } else if (evt.event === 'openTab') {
             if (initializingRepos) {

@@ -207,6 +207,10 @@ export function SideBySideDiff({
   const rafRef = useRef<number | null>(null);
   const flusherRef = useRef<DebouncedFlusher<string> | null>(null);
   const lastMountedPathRef = useRef<string | null>(null);
+  const prevNavSeqRef = useRef<number>(-1);
+  const navPathRef = useRef<string | null>(null);
+  const prevCollapseRef = useRef<boolean>(collapseUnchanged);
+  const stopGlideRef = useRef<() => void>(() => undefined);
 
   const [ribbons, setRibbons] = useState<VisibleRibbon[]>([]);
   const [viewportHeight, setViewportHeight] = useState(600);
@@ -447,6 +451,8 @@ export function SideBySideDiff({
       rightView.destroy();
       leftViewRef.current = null;
       rightViewRef.current = null;
+      prevNavSeqRef.current = -1;
+      navPathRef.current = null;
     };
     // Remount editors only when file identity or editability changes
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -542,18 +548,19 @@ export function SideBySideDiff({
     scheduleRibbonUpdate();
   }, [annotateEnabled, blameLines, diffDoc.path, scheduleRibbonUpdate]);
 
-  // Scroll to active hunk on explicit navigation (F7 / Shift+F7 / arrows / overview click) or newly loaded file
-  const prevNavSeqRef = useRef<number>(-1);
-  const navPathRef = useRef<string | null>(null);
-  const stopGlideRef = useRef<() => void>(() => undefined);
+  // Scroll to active hunk on explicit navigation (F7 / Shift+F7 / arrows / overview click),
+  // newly loaded/remounted file, or collapse-unchanged toggle
   useEffect(() => {
+    const collapseChanged = prevCollapseRef.current !== collapseUnchanged;
+    prevCollapseRef.current = collapseUnchanged;
+
     const hunk = diffDoc.hunks[activeHunkIndex];
     const rightView = rightViewRef.current;
     const leftView = leftViewRef.current;
     if (!hunk || !rightView || !leftView) {
       return;
     }
-    if (prevNavSeqRef.current === hunkNavSeq) {
+    if (prevNavSeqRef.current === hunkNavSeq && !collapseChanged) {
       return;
     }
     prevNavSeqRef.current = hunkNavSeq;
@@ -563,11 +570,14 @@ export function SideBySideDiff({
 
     const targetLineNum = Math.max(1, Math.min(hunk.rightStart + 1, rightView.state.doc.lines));
     const pos = rightView.state.doc.line(targetLineNum).from;
+    const leftLineNum = Math.max(1, Math.min(hunk.leftStart + 1, leftView.state.doc.lines));
+    const leftPos = leftView.state.doc.line(leftLineNum).from;
     const center = () => {
+      leftView.dispatch({ effects: EditorView.scrollIntoView(leftPos, { y: 'center' }) });
       rightView.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'center' }) });
       scheduleRibbonUpdate();
     };
-    if (isNewFile) {
+    if (isNewFile || collapseChanged) {
       center();
       return;
     }
@@ -576,7 +586,16 @@ export function SideBySideDiff({
     const top = block.top - (scroller.clientHeight - block.height) / 2;
     const maxTop = scroller.scrollHeight - scroller.clientHeight;
     stopGlideRef.current = glideTo(scroller, Math.max(0, Math.min(maxTop, top)), center);
-  }, [activeHunkIndex, hunkNavSeq, diffDoc.hunks, diffDoc.path, scheduleRibbonUpdate]);
+  }, [
+    activeHunkIndex,
+    hunkNavSeq,
+    collapseUnchanged,
+    diffDoc.hunks,
+    diffDoc.path,
+    diffDoc.origPath,
+    diffDoc.editable,
+    scheduleRibbonUpdate,
+  ]);
 
   useEffect(() => () => stopGlideRef.current(), [diffDoc.path]);
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.2
+
+### Fixed
+- Large files already open in GitDesk now jump to the first change when external edits move the diff out of view or when re-opening the same file.
+- Toggling **Collapse unchanged** in Side-by-Side view keeps both panes centered on the active change instead of jumping back to line 1.
+- Remounting the Side-by-Side diff editors reliably centers both panes on the first change.
+
 ## 0.8.1
 
 ### Fixed

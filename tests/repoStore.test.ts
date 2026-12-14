@@ -507,6 +507,88 @@ describe('repoStore navigation & startup focusFile race', () => {
     expect(useRepoStore.getState().hunkNavSeq).toBe(seqBefore);
   });
 
+  it('jumps to the first diff when a background refresh moves hunks far away or re-focuses the same file', async () => {
+    let hostListener: ((e: HostEventEnvelope) => void) | null = null;
+    let currentDoc: DiffDocument = {
+      ...makeDiff('big.ts'),
+      hunks: [
+        {
+          id: 0,
+          kind: 'modify',
+          leftStart: 100,
+          leftEnd: 101,
+          rightStart: 100,
+          rightEnd: 101,
+          leftWordSpans: [],
+          rightWordSpans: [],
+          stageState: 'unstaged',
+        },
+        {
+          id: 1,
+          kind: 'modify',
+          leftStart: 200,
+          leftEnd: 201,
+          rightStart: 200,
+          rightEnd: 201,
+          leftWordSpans: [],
+          rightWordSpans: [],
+          stageState: 'unstaged',
+        },
+      ],
+    };
+
+    const mockBridge = {
+      request: vi.fn(async () => []),
+      onSnapshot: vi.fn(() => () => {}),
+      listRepos: vi.fn(async () => [{ repoRoot: '/repo', repoName: 'repo' }]),
+      getRepoStatus: vi.fn(async () => makeStatus('/repo', ['big.ts'])),
+      loadFileDiff: vi.fn(async () => currentDoc),
+      getRecentCommitMessages: vi.fn(async () => []),
+      onHostEvent: (cb: (e: HostEventEnvelope) => void) => {
+        hostListener = cb;
+        return () => {
+          hostListener = null;
+        };
+      },
+    } as unknown as GitBridge;
+
+    setBridgeForTest(mockBridge);
+    await useRepoStore.getState().init();
+
+    // Advance to hunk 1, then trigger explicit focusFile for the same file → resets to hunk 0 & bumps nav seq
+    useRepoStore.getState().setActiveHunkIndex(1);
+    expect(useRepoStore.getState().activeHunkIndex).toBe(1);
+    const seqBeforeFocus = useRepoStore.getState().hunkNavSeq;
+    hostListener!({ event: 'focusFile', repoRoot: '/repo', path: 'big.ts' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(useRepoStore.getState().activeHunkIndex).toBe(0);
+    expect(useRepoStore.getState().hunkNavSeq).toBeGreaterThan(seqBeforeFocus);
+
+    // Move diff far away (line 100 → line 5200) on a background refresh → bumps hunkNavSeq so view jumps
+    const seqBeforeMove = useRepoStore.getState().hunkNavSeq;
+    currentDoc = {
+      ...makeDiff('big.ts'),
+      rightContent: 'moved\n',
+      hunks: [
+        {
+          id: 0,
+          kind: 'modify',
+          leftStart: 5199,
+          leftEnd: 5200,
+          rightStart: 5199,
+          rightEnd: 5200,
+          leftWordSpans: [],
+          rightWordSpans: [],
+          stageState: 'unstaged',
+        },
+      ],
+    };
+    hostListener!({ event: 'refreshRequested' });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(useRepoStore.getState().activeHunkIndex).toBe(0);
+    expect(useRepoStore.getState().hunkNavSeq).toBeGreaterThan(seqBeforeMove);
+  });
+
   it('in sidebar surface mode: skips loadFileDiff on refresh and delegates file clicks to openFileDiff', async () => {
     const loadFileDiffMock = vi.fn(async (_r: string, p: string) => makeDiff(p));
     const openFileDiffMock = vi.fn(async () => {});

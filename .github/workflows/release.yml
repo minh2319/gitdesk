@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   release:
@@ -43,11 +44,11 @@ jobs:
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
-          if [ -z "$VSCE_PAT" ]; then
-            echo "::error::Missing VSCE_PAT repository secret (Settings -> Secrets and variables -> Actions)"
-            exit 1
+          if [ -n "$VSCE_PAT" ]; then
+            npx --yes @vscode/vsce@latest publish --packagePath "${{ steps.meta.outputs.vsix }}" --no-dependencies --skip-duplicate
+          else
+            npx --yes @vscode/vsce@latest publish --oidc --packagePath "${{ steps.meta.outputs.vsix }}" --no-dependencies --skip-duplicate
           fi
-          npx vsce publish --packagePath "${{ steps.meta.outputs.vsix }}" --no-dependencies --skip-duplicate
 
       - name: Publish to Open VSX
         env:

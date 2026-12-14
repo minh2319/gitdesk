@@ -5,12 +5,15 @@ Pushing a tag `vX.Y.Z` publishes to the VS Code Marketplace, Open VSX and GitHub
 
 ## One-time setup
 
-Add these secrets in GitHub → Settings → Secrets and variables → Actions:
-
-| Secret | Where to get it |
-| --- | --- |
-| `VSCE_PAT` | Azure DevOps personal access token, scope **Marketplace → Manage**, for publisher `gitdesk` |
-| `OVSX_PAT` | open-vsx.org → Settings → Access Tokens (namespace `gitdesk`) |
+1. **VS Code Marketplace (Trusted Publishing — no Azure DevOps PAT needed):**
+   - Open [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage) → publisher `gitdesk` → **Trusted Publishing** → **Create**:
+     - **Repository owner:** `minh2319`
+     - **Repository:** `gitdesk`
+     - **Workflow:** `release.yml`
+     - **Environment:** *(leave blank)*
+2. **Open VSX (for Cursor & Antigravity):**
+   - Create an access token at [open-vsx.org](https://open-vsx.org) → **Settings** → **Access Tokens**.
+   - Add it as a GitHub Actions secret named `OVSX_PAT` in **Settings → Secrets and variables → Actions** (or run `gh secret set OVSX_PAT`).
 
 ## Releasing a fix or feature
 

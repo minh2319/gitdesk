@@ -1,66 +1,73 @@
 # Releasing GitDesk
 
 Releases are automated by [`.github/workflows/release.yml`](../.github/workflows/release.yml).
-Pushing a tag `vX.Y.Z` publishes to the VS Code Marketplace, Open VSX and GitHub Releases.
+Pushing a tag `vX.Y.Z` (or running the workflow manually) builds, tests, and publishes to:
 
-## One-time setup
+- **VS Code Marketplace** (via OIDC Trusted Publishing — no Azure DevOps org or PAT needed)
+- **Open VSX** (used by Cursor and Antigravity, via `OVSX_PAT`)
+- **GitHub Releases** (attaches `gitdesk-<version>.vsix`)
 
-1. **VS Code Marketplace (Trusted Publishing — no Azure DevOps PAT needed):**
+## One-time setup (already configured)
+
+1. **VS Code Marketplace (Trusted Publishing / OIDC):**
    - Open [marketplace.visualstudio.com/manage](https://marketplace.visualstudio.com/manage) → publisher `gitdesk` → **Trusted Publishing** → **Create**:
+     - **Policy name:** `GitHub Release`
      - **Repository owner:** `minh2319`
      - **Repository:** `gitdesk`
      - **Workflow:** `release.yml`
      - **Environment:** *(leave blank)*
 2. **Open VSX (for Cursor & Antigravity):**
    - Create an access token at [open-vsx.org](https://open-vsx.org) → **Settings** → **Access Tokens**.
-   - Add it as a GitHub Actions secret named `OVSX_PAT` in **Settings → Secrets and variables → Actions** (or run `gh secret set OVSX_PAT`).
+   - Save it as repository secret `OVSX_PAT` in **GitHub → Settings → Secrets and variables → Actions**, or via CLI:
+     ```powershell
+     gh secret set OVSX_PAT
+     ```
 
 ## Releasing a fix or feature
 
-1. Fix the code and make sure it passes locally:
-   ```
+1. Fix the code and verify locally:
+   ```powershell
    npm run typecheck
    npm test
    ```
-2. Update `CHANGELOG.md` and commit.
-3. Bump the version, which also creates the commit and the tag:
-   ```
-   npm version patch    # bug fix: 0.8.0 -> 0.8.1
-   npm version minor    # new feature: 0.8.0 -> 0.9.0
+2. Update `CHANGELOG.md` and commit your changes.
+3. Bump the version (creates the version commit and tag `vX.Y.Z`):
+   ```powershell
+   npm version patch    # bug fix: 0.8.2 -> 0.8.3
+   npm version minor    # new feature: 0.8.2 -> 0.9.0
    npm version major    # breaking change
    ```
-4. Push the commit and the tag:
+4. Push `main` and the new tag:
+   ```powershell
+   git push origin main --tags
    ```
-   git push --follow-tags
-   ```
-5. Watch the **Release** run in the GitHub Actions tab.
+5. Watch the **Release** workflow in GitHub Actions (or run `gh run list --workflow release.yml`).
+
+## Re-running or triggering manually
+
+If you want to run the release workflow without pushing a new tag (for example after fixing a secret or transient error), trigger `workflow_dispatch` from the GitHub Actions tab or via CLI:
+
+```powershell
+gh workflow run release.yml --ref main
+```
 
 ## What the workflow does
 
-1. Checks that the tag matches the `version` in `package.json`.
-2. Runs typecheck and tests.
-3. Builds `gitdesk-<version>.vsix`.
-4. Publishes to the VS Code Marketplace (`vsce publish --skip-duplicate`).
-5. Publishes to Open VSX (`ovsx publish`, used by Cursor and Antigravity).
-6. Creates or updates the GitHub Release with the `.vsix` attached.
-
-You can also trigger the **Release** workflow manually from the GitHub Actions tab (`workflow_dispatch`) after adding or updating secrets.
+1. Resolves `version` from `package.json` and verifies that a pushed tag matches `v<version>`.
+2. Runs `npm run typecheck` and `npm test`.
+3. Packages `gitdesk-<version>.vsix` (`npx vsce package --no-dependencies`).
+4. Publishes to **VS Code Marketplace** via OIDC (`npx --yes @vscode/vsce@latest publish --oidc --packagePath gitdesk-<version>.vsix --no-dependencies --skip-duplicate`).
+5. Publishes to **Open VSX** (`npx --yes ovsx publish gitdesk-<version>.vsix` using `OVSX_PAT`).
+6. Creates (or updates) the **GitHub Release** `v<version>` with `gitdesk-<version>.vsix` attached.
 
 ## Notes
 
-- A published version cannot be overwritten or deleted. If a release is broken, publish a new patch version.
-- If a publish step fails, later steps do not run. Fix the cause (usually a token), then delete the tag and push it again:
-  ```
-  git tag -d vX.Y.Z
-  git push origin :refs/tags/vX.Y.Z
-  ```
-  Only do this if the failed step had not already published.
-- Users receive updates automatically within minutes to hours.
+- A published version cannot be overwritten or deleted on either marketplace. If a release has a bug, publish a new patch version.
+- Both marketplaces take a few minutes to verify a newly uploaded `.vsix` before showing the update to users in VS Code, Cursor, and Antigravity.
 
 ## Manual fallback
 
-```
-npx vsce package --no-dependencies
-npx vsce publish --packagePath gitdesk.vsix
-npx ovsx publish gitdesk.vsix -p <OVSX_PAT>
+```powershell
+npx vsce package --no-dependencies --out gitdesk-local.vsix
+npx --yes ovsx publish gitdesk-local.vsix -p <OVSX_PAT>
 ```

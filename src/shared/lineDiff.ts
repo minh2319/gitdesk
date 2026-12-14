@@ -14,10 +14,19 @@ export interface LineDiffPart {
  */
 const MAX_EXACT_EDITS = 1500;
 
-export function diffLines(a: string[], b: string[]): LineDiffPart[] {
+/**
+ * Line diff of `a` and `b`, which are compared as they are. `texts` are the lines as written, when
+ * `a` and `b` were changed for comparing (whitespace ignored): they decide only where a change that
+ * could sit in several places is shown, by their indentation, as git does.
+ */
+export function diffLines(
+  a: string[],
+  b: string[],
+  texts: { a: string[]; b: string[] } = { a, b },
+): LineDiffPart[] {
   const raw: LineDiffPart[] = [];
   diffRange(a, b, raw);
-  return mergeParts(raw);
+  return compactChanges(a, b, mergeParts(raw), texts);
 }
 
 function diffRange(a: string[], b: string[], out: LineDiffPart[]): void {
@@ -145,4 +154,323 @@ function mergeParts(parts: LineDiffPart[]): LineDiffPart[] {
     push(merged, added, 'added');
   }
   return merged;
+}
+
+/*
+ * Where a change can slide, git shows it in one agreed place, and so must we: an added block that
+ * starts and ends with the same line, such as "}," in JSON, could be marked one line higher or
+ * lower and still be correct. What follows is git's xdl_change_compact (xdiff/xdiffi.c), with its
+ * indent heuristic, which git uses by default: slide each change as far up and down as it goes,
+ * join it with changes it touches, line it up with a change on the other side if it can, and
+ * otherwise put it where the indentation says a block begins and ends.
+ */
+
+/** Changed-line flags of one side, with the lines compared and the lines as written */
+interface Side {
+  keys: string[];
+  texts: string[];
+  changed: Uint8Array;
+}
+
+/** A run of changed lines [start, end), possibly empty, between two unchanged lines */
+interface Group {
+  start: number;
+  end: number;
+}
+
+const isChanged = (side: Side, i: number) => i >= 0 && i < side.keys.length && side.changed[i] === 1;
+
+function groupInit(side: Side): Group {
+  let end = 0;
+  while (isChanged(side, end)) {
+    end += 1;
+  }
+  return { start: 0, end };
+}
+
+function groupNext(side: Side, g: Group): boolean {
+  if (g.end === side.keys.length) {
+    return false;
+  }
+  g.start = g.end + 1;
+  g.end = g.start;
+  while (isChanged(side, g.end)) {
+    g.end += 1;
+  }
+  return true;
+}
+
+function groupPrevious(side: Side, g: Group): boolean {
+  if (g.start === 0) {
+    return false;
+  }
+  g.end = g.start - 1;
+  g.start = g.end;
+  while (isChanged(side, g.start - 1)) {
+    g.start -= 1;
+  }
+  return true;
+}
+
+function groupSlideDown(side: Side, g: Group): boolean {
+  if (g.end < side.keys.length && side.keys[g.start] === side.keys[g.end]) {
+    side.changed[g.start] = 0;
+    side.changed[g.end] = 1;
+    g.start += 1;
+    g.end += 1;
+    while (isChanged(side, g.end)) {
+      g.end += 1;
+    }
+    return true;
+  }
+  return false;
+}
+
+function groupSlideUp(side: Side, g: Group): boolean {
+  if (g.start > 0 && side.keys[g.start - 1] === side.keys[g.end - 1]) {
+    g.start -= 1;
+    g.end -= 1;
+    side.changed[g.start] = 1;
+    side.changed[g.end] = 0;
+    while (isChanged(side, g.start - 1)) {
+      g.start -= 1;
+    }
+    return true;
+  }
+  return false;
+}
+
+const MAX_INDENT = 200;
+const MAX_BLANKS = 20;
+const INDENT_HEURISTIC_MAX_SLIDING = 100;
+const START_OF_FILE_PENALTY = 1;
+const END_OF_FILE_PENALTY = 21;
+const TOTAL_BLANK_WEIGHT = -30;
+const POST_BLANK_WEIGHT = 6;
+const RELATIVE_INDENT_PENALTY = -4;
+const RELATIVE_INDENT_WITH_BLANK_PENALTY = 10;
+const RELATIVE_OUTDENT_PENALTY = 24;
+const RELATIVE_OUTDENT_WITH_BLANK_PENALTY = 17;
+const RELATIVE_DEDENT_PENALTY = 23;
+const RELATIVE_DEDENT_WITH_BLANK_PENALTY = 17;
+const INDENT_WEIGHT = 60;
+
+/** Columns of leading whitespace, or -1 for a line that is only whitespace */
+function getIndent(line: string): number {
+  let indent = 0;
+  for (const ch of line) {
+    // C's isspace, as git uses
+    if (!' \t\n\v\f\r'.includes(ch)) {
+      return indent;
+    }
+    if (ch === ' ') {
+      indent += 1;
+    } else if (ch === '\t') {
+      indent += 8 - (indent % 8);
+    }
+    if (indent >= MAX_INDENT) {
+      return MAX_INDENT;
+    }
+  }
+  return -1;
+}
+
+interface SplitMeasurement {
+  endOfFile: boolean;
+  indent: number;
+  preBlank: number;
+  preIndent: number;
+  postBlank: number;
+  postIndent: number;
+}
+
+function measureSplit(side: Side, split: number): SplitMeasurement {
+  const n = side.texts.length;
+  const m: SplitMeasurement = {
+    endOfFile: split >= n,
+    indent: split >= n ? -1 : getIndent(side.texts[split]),
+    preBlank: 0,
+    preIndent: -1,
+    postBlank: 0,
+    postIndent: -1,
+  };
+  for (let i = split - 1; i >= 0; i--) {
+    const indent = getIndent(side.texts[i]);
+    if (indent !== -1) {
+      m.preIndent = indent;
+      break;
+    }
+    m.preBlank += 1;
+    if (m.preBlank === MAX_BLANKS) {
+      m.preIndent = 0;
+      break;
+    }
+  }
+  for (let i = split + 1; i < n; i++) {
+    const indent = getIndent(side.texts[i]);
+    if (indent !== -1) {
+      m.postIndent = indent;
+      break;
+    }
+    m.postBlank += 1;
+    if (m.postBlank === MAX_BLANKS) {
+      m.postIndent = 0;
+      break;
+    }
+  }
+  return m;
+}
+
+interface SplitScore {
+  effectiveIndent: number;
+  penalty: number;
+}
+
+function scoreAddSplit(m: SplitMeasurement, s: SplitScore): void {
+  if (m.preIndent === -1 && m.preBlank === 0) {
+    s.penalty += START_OF_FILE_PENALTY;
+  }
+  if (m.endOfFile) {
+    s.penalty += END_OF_FILE_PENALTY;
+  }
+  const postBlank = m.indent === -1 ? 1 + m.postBlank : 0;
+  const totalBlank = m.preBlank + postBlank;
+  s.penalty += TOTAL_BLANK_WEIGHT * totalBlank;
+  s.penalty += POST_BLANK_WEIGHT * postBlank;
+  const indent = m.indent !== -1 ? m.indent : m.postIndent;
+  const anyBlanks = totalBlank !== 0;
+  s.effectiveIndent += indent;
+  if (indent === -1 || m.preIndent === -1) {
+    return;
+  }
+  if (indent > m.preIndent) {
+    s.penalty += anyBlanks ? RELATIVE_INDENT_WITH_BLANK_PENALTY : RELATIVE_INDENT_PENALTY;
+  } else if (indent < m.preIndent) {
+    if (m.postIndent !== -1 && m.postIndent > indent) {
+      s.penalty += anyBlanks ? RELATIVE_OUTDENT_WITH_BLANK_PENALTY : RELATIVE_OUTDENT_PENALTY;
+    } else {
+      s.penalty += anyBlanks ? RELATIVE_DEDENT_WITH_BLANK_PENALTY : RELATIVE_DEDENT_PENALTY;
+    }
+  }
+}
+
+function scoreCompare(s1: SplitScore, s2: SplitScore): number {
+  const cmpIndents = Math.sign(s1.effectiveIndent - s2.effectiveIndent);
+  return INDENT_WEIGHT * cmpIndents + (s1.penalty - s2.penalty);
+}
+
+function compactSide(side: Side, other: Side): void {
+  const g = groupInit(side);
+  const go = groupInit(other);
+  for (;;) {
+    if (g.end !== g.start) {
+      let groupSize: number;
+      let earliestEnd: number;
+      let endMatchingOther: number;
+      do {
+        groupSize = g.end - g.start;
+        endMatchingOther = -1;
+        while (groupSlideUp(side, g)) {
+          groupPrevious(other, go);
+        }
+        earliestEnd = g.end;
+        if (go.end > go.start) {
+          endMatchingOther = g.end;
+        }
+        while (groupSlideDown(side, g)) {
+          groupNext(other, go);
+          if (go.end > go.start) {
+            endMatchingOther = g.end;
+          }
+        }
+      } while (groupSize !== g.end - g.start);
+
+      if (g.end === earliestEnd) {
+        // It cannot slide
+      } else if (endMatchingOther !== -1) {
+        // Line it up with the change on the other side
+        while (go.end === go.start) {
+          groupSlideUp(side, g);
+          groupPrevious(other, go);
+        }
+      } else {
+        let shift = Math.max(earliestEnd, g.end - groupSize - 1, g.end - INDENT_HEURISTIC_MAX_SLIDING);
+        let bestShift = -1;
+        let best: SplitScore = { effectiveIndent: 0, penalty: 0 };
+        for (; shift <= g.end; shift++) {
+          const score: SplitScore = { effectiveIndent: 0, penalty: 0 };
+          scoreAddSplit(measureSplit(side, shift), score);
+          scoreAddSplit(measureSplit(side, shift - groupSize), score);
+          if (bestShift === -1 || scoreCompare(score, best) <= 0) {
+            best = score;
+            bestShift = shift;
+          }
+        }
+        while (g.end > bestShift) {
+          groupSlideUp(side, g);
+          groupPrevious(other, go);
+        }
+      }
+    }
+    if (!groupNext(side, g)) {
+      break;
+    }
+    groupNext(other, go);
+  }
+}
+
+function compactChanges(
+  a: string[],
+  b: string[],
+  parts: LineDiffPart[],
+  texts: { a: string[]; b: string[] },
+): LineDiffPart[] {
+  const sideA: Side = { keys: a, texts: texts.a, changed: new Uint8Array(a.length) };
+  const sideB: Side = { keys: b, texts: texts.b, changed: new Uint8Array(b.length) };
+  let i = 0;
+  let j = 0;
+  for (const p of parts) {
+    if (p.removed) {
+      sideA.changed.fill(1, i, i + p.count);
+      i += p.count;
+    } else if (p.added) {
+      sideB.changed.fill(1, j, j + p.count);
+      j += p.count;
+    } else {
+      i += p.count;
+      j += p.count;
+    }
+  }
+  if (!sideA.changed.includes(1) && !sideB.changed.includes(1)) {
+    return parts;
+  }
+  compactSide(sideA, sideB);
+  compactSide(sideB, sideA);
+
+  const out: LineDiffPart[] = [];
+  i = 0;
+  j = 0;
+  while (i < a.length || j < b.length) {
+    const before = i + j;
+    const sameFrom = i;
+    while (i < a.length && j < b.length && !sideA.changed[i] && !sideB.changed[j]) {
+      i += 1;
+      j += 1;
+    }
+    push(out, a.slice(sameFrom, i));
+    const removedFrom = i;
+    while (i < a.length && sideA.changed[i]) {
+      i += 1;
+    }
+    push(out, a.slice(removedFrom, i), 'removed');
+    const addedFrom = j;
+    while (j < b.length && sideB.changed[j]) {
+      j += 1;
+    }
+    push(out, b.slice(addedFrom, j), 'added');
+    if (i + j === before) {
+      throw new Error('Line diff lost track of the unchanged lines');
+    }
+  }
+  return out;
 }

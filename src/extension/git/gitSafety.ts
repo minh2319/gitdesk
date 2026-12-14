@@ -20,6 +20,8 @@ import { parseNameStatusZ } from './gitLog';
  * Nothing the user sees in git changes: the index, stash list and branches are left alone.
  */
 const REF_PREFIX = 'refs/gitdesk/snapshots/';
+/** Where snapshots were kept while the extension was called DiffLoom */
+export const LEGACY_REF_PREFIX = 'refs/diffloom/snapshots/';
 const SNAPSHOT_ID_RE = /^\d{13}-[0-9a-f]{4}$/;
 const MAX_SNAPSHOTS = 100;
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -197,7 +199,32 @@ export async function deleteSnapshot(repoRoot: string, id: string): Promise<void
   await runGit(repoRoot, ['update-ref', '-d', snapshotRef(id)]);
 }
 
+/**
+ * Moves the snapshots DiffLoom made to where GitDesk keeps them, so they can still be restored,
+ * get pruned, and stay out of the Git Log. All of them move at once or none does.
+ */
+export async function migrateLegacySnapshots(repoRoot: string): Promise<void> {
+  const res = await runGit(repoRoot, [
+    'for-each-ref',
+    '--format=%(refname)%00%(objectname)',
+    LEGACY_REF_PREFIX,
+  ]);
+  const commands: string[] = [];
+  for (const line of String(res.stdout).split('\n').filter(Boolean)) {
+    const [ref, oid] = line.split('\0');
+    const id = ref?.slice(LEGACY_REF_PREFIX.length) ?? '';
+    if (SNAPSHOT_ID_RE.test(id) && oid) {
+      commands.push(`create ${REF_PREFIX}${id} ${oid}`, `delete ${ref} ${oid}`);
+    }
+  }
+  if (commands.length > 0) {
+    await runGit(repoRoot, ['update-ref', '--stdin'], { stdin: `${commands.join('\n')}\n` });
+  }
+}
+
 export async function listSnapshots(repoRoot: string): Promise<SnapshotEntry[]> {
+  // An old snapshot that cannot move (its new name taken) is left where it is
+  await migrateLegacySnapshots(repoRoot).catch(() => undefined);
   const res = await runGit(repoRoot, [
     'for-each-ref',
     '--sort=-refname',

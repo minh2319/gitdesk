@@ -16,6 +16,18 @@ export function setPreferenceStorage(storage: vscode.Memento): void {
 
 export type WebviewSurface = 'sidebar' | 'diff';
 
+/** The GitDesk setting, or else the one set while the extension was called DiffLoom */
+function useAiForCommitMessages(): boolean {
+  const own = vscode.workspace
+    .getConfiguration('gitdesk')
+    .inspect<boolean>('useAiForCommitMessages');
+  const set = own?.workspaceFolderValue ?? own?.workspaceValue ?? own?.globalValue;
+  if (set !== undefined) {
+    return set;
+  }
+  return vscode.workspace.getConfiguration('diffloom').get<boolean>('useAiForCommitMessages') ?? true;
+}
+
 export function buildWebviewHtml(
   webview: vscode.Webview,
   extensionUri: vscode.Uri,
@@ -132,7 +144,7 @@ export function createHostAdapters(options: {
     },
 
     completeWithAi: async (prompt: string): Promise<string | null> => {
-      if (!vscode.workspace.getConfiguration('gitdesk').get('useAiForCommitMessages', true)) {
+      if (!useAiForCommitMessages()) {
         return null;
       }
       const api = vscode as unknown as {

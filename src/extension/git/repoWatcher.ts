@@ -117,7 +117,11 @@ export function watchGitRepo(
       // A linked worktree keeps its own HEAD and index, but shares all branches
       watch(commonDir, false, isGitFile);
     }
-    watch(path.join(commonDir, 'refs'), true, (name) => !name.startsWith('gitdesk'));
+    watch(
+      path.join(commonDir, 'refs'),
+      true,
+      (name) => !name.startsWith('gitdesk') && !name.startsWith('diffloom'),
+    );
   }
 
   return {

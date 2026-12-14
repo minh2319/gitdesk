@@ -13,5 +13,7 @@ export const settings: Record<string, unknown> = {};
 export const workspace = {
   getConfiguration: (section: string) => ({
     get: (key: string, fallback: unknown) => settings[`${section}.${key}`] ?? fallback,
+    // Settings set here count as the user's own
+    inspect: (key: string) => ({ key: `${section}.${key}`, globalValue: settings[`${section}.${key}`] }),
   }),
 };

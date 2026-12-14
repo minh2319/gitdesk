@@ -206,7 +206,7 @@ export function computeDiff(
     keys[keys.length - 1] += '\n';
   }
 
-  const changes = diffLines(leftKeys, rightKeys);
+  const changes = diffLines(leftKeys, rightKeys, { a: leftLines, b: rightLines });
   const hunks: DiffHunk[] = [];
 
   let leftIdx = 0;

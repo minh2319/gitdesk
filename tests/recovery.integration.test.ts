@@ -245,6 +245,23 @@ describe('undo and recovery', () => {
     expect(repo.git('stash', 'list')).toBe('');
   });
 
+  it('keeps snapshots made under the name DiffLoom: hidden from the log, listed and restorable', async () => {
+    await repo.write('a.txt', 'before the rename\n');
+    const id = await repo.snapshotIdOf({ type: 'discardFile', path: 'a.txt', isUntracked: false });
+    // Put it where DiffLoom kept snapshots
+    const oid = repo.git('rev-parse', `refs/gitdesk/snapshots/${id}`).trim();
+    repo.git('update-ref', `refs/diffloom/snapshots/${id}`, oid);
+    repo.git('update-ref', '-d', `refs/gitdesk/snapshots/${id}`);
+
+    const log = await repo.call<GitLogPage>({ type: 'getGitLog', query: {} });
+    expect(log.commits.map((c) => c.subject)).toEqual(['base']);
+
+    expect((await list()).map((s) => s.id)).toEqual([id]);
+    expect(repo.git('for-each-ref', 'refs/diffloom')).toBe('');
+    await undo(id);
+    expect(await repo.read('a.txt')).toBe('before the rename\n');
+  });
+
   it('leaves no snapshot behind when the action changed nothing', async () => {
     const res = await repo.send({ type: 'commit', message: 'empty', amend: false });
     expect(res.ok).toBe(false);

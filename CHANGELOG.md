@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.1
+
+### Fixed
+- Buttons in the diff toolbars (previous and next change, fold, close and the others) sometimes needed two or three clicks.
+- A change that can be shown in more than one place, such as an entry added to a JSON file whose lines start and end like its neighbours, is now marked where `git diff` marks it, instead of one or two lines off.
+- Undo points saved before the extension was renamed from DiffLoom show up in Recovery again and no longer appear in the Git Log.
+- The setting to keep commit message suggestions on your computer is honoured when it was set under the old name `diffloom.useAiForCommitMessages`.
+
 ## 0.8.0
 
 ### Added

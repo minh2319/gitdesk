@@ -153,7 +153,13 @@ async function getLineHistory(
 }
 
 /** Everything except refs that are not part of the project's history */
-const ALL_REFS = ['--exclude=refs/stash', '--exclude=refs/gitdesk/*', '--all'];
+// refs/diffloom holds snapshots from before the rename, until Recovery moves them
+const ALL_REFS = [
+  '--exclude=refs/stash',
+  '--exclude=refs/gitdesk/*',
+  '--exclude=refs/diffloom/*',
+  '--all',
+];
 
 async function isFileInHead(repoRoot: string, relPath: string): Promise<boolean> {
   const res = await runGit(repoRoot, ['cat-file', '-t', `HEAD:${relPath}`], {

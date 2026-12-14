@@ -56,6 +56,19 @@ describe('AI commit messages', () => {
     vscodeStub.settings['gitdesk.useAiForCommitMessages'] = false;
     expect(await completeWithAi!('diff')).toBeNull();
     expect(send).toHaveBeenCalledTimes(1);
+    delete vscodeStub.settings['gitdesk.useAiForCommitMessages'];
+  });
+
+  it('honours the switch set under the old name DiffLoom, unless the new one is set', async () => {
+    const send = vi.fn(async () => ({ text: ['feat: x'] }));
+    vscodeStub.lm.selectChatModels = async () => [{ sendRequest: send }];
+    const { completeWithAi } = createHostAdapters({} as Parameters<typeof createHostAdapters>[0]);
+    vscodeStub.settings['diffloom.useAiForCommitMessages'] = false;
+    expect(await completeWithAi!('diff')).toBeNull();
+    vscodeStub.settings['gitdesk.useAiForCommitMessages'] = true;
+    expect(await completeWithAi!('diff')).toBe('feat: x');
+    delete vscodeStub.settings['diffloom.useAiForCommitMessages'];
+    delete vscodeStub.settings['gitdesk.useAiForCommitMessages'];
   });
 });
 

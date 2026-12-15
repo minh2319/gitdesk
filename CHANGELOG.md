@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.7
+
+### Added
+- The sidebar file list shows how many lines each file adds and removes, colours each file by its state (modified files in amber instead of blue), gives each kind of file its own icon, and draws guide lines for nested folders.
+- Hover a file in the sidebar to open it in the editor or roll it back with one click. Each group shows how many files it holds and how many are selected for the commit.
+- Drag the bar above **Commit Message** to make the message box as tall as you like; the size is remembered, and a double-click resets it.
+- Tooltips show soon after the pointer rests on a button, and every icon button has one.
+
+### Changed
+- **Suggest** fills in the message right away, and pressing it again gives a different message instead of the same one. With AI, the model is told which messages it already gave.
+- **Suggest** leaves unversioned files out, so hundreds of build or scratch files no longer turn the message into "update 342 files". It names the folders and files that changed instead of a count, and marks changes to docs and configuration only as `docs` or `chore` rather than `fix`.
+- **Fetch** has its own cloud icon, so it no longer looks like **Refresh**.
+
 ## 0.8.6
 
 ### Added

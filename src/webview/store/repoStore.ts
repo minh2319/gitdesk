@@ -71,6 +71,10 @@ interface RepoStoreState {
   commitError: string | null;
   committing: boolean;
   suggestingCommit: boolean;
+  /** Messages Suggest gave in a row; Suggest again while one is shown gives a new one */
+  commitSuggestions: string[];
+  /** Where the last suggestion came from, for the Suggest button's tooltip */
+  lastSuggestion: { source: 'ai' | 'heuristic'; scope: 'staged' | 'workingTree'; fileCount: number } | null;
   activeHunkIndex: number;
   hunkNavSeq: number;
   pendingSwitchPath: string | null;
@@ -425,6 +429,8 @@ export function resetRepoStoreForTest(): void {
     commitError: null,
     committing: false,
     suggestingCommit: false,
+    commitSuggestions: [],
+    lastSuggestion: null,
     activeHunkIndex: 0,
     hunkNavSeq: 0,
     pendingSwitchPath: null,
@@ -844,6 +850,8 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
     commitError: null,
     committing: false,
     suggestingCommit: false,
+    commitSuggestions: [],
+    lastSuggestion: null,
     activeHunkIndex: 0,
     hunkNavSeq: 0,
     pendingSwitchPath: null,
@@ -1612,24 +1620,27 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
       if (!repoRoot || get().suggestingCommit) {
         return;
       }
+      // Asking again while a suggestion is still in the box, unedited, means "another one"
+      const shown = get().commitMessage.trim();
+      const previous = get().commitSuggestions;
+      const avoid = shown && previous.includes(shown) ? previous : [];
       set({ suggestingCommit: true });
       try {
-        const res = await getBridge().suggestCommitMessage(repoRoot);
+        const res = await getBridge().suggestCommitMessage(repoRoot, {
+          variant: avoid.length,
+          avoid,
+        });
         if (get().activeRepoRoot !== repoRoot) {
           set({ suggestingCommit: false });
           return;
         }
-        const sourceLabel = res.source === 'ai' ? 'AI' : 'Smart Diff';
-        const scopeLabel = res.scope === 'staged' ? 'staged' : 'changed';
-        const fileWord = res.fileCount === 1 ? 'file' : 'files';
+        const message = res.message.trim();
         set({
           suggestingCommit: false,
-          commitMessage: res.message,
+          commitMessage: message,
           commitError: null,
-          toast: makeToast(
-            'info',
-            `Suggested commit message (${sourceLabel} • ${res.fileCount} ${scopeLabel} ${fileWord})`,
-          ),
+          commitSuggestions: avoid.includes(message) ? avoid : [...avoid, message],
+          lastSuggestion: { source: res.source, scope: res.scope, fileCount: res.fileCount },
         });
       } catch (err) {
         const formatted = formatError(err);

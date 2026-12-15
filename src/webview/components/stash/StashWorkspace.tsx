@@ -289,6 +289,8 @@ export function StashWorkspace() {
                         className="dl-icon-btn"
                         disabled={totalHunks === 0}
                         onClick={() => stepHunk(-1)}
+                title="Previous change"
+                aria-label="Previous change"
                         style={{ padding: '0 5px' }}
                       >
                         <ArrowUp size={13} />
@@ -301,6 +303,8 @@ export function StashWorkspace() {
                         className="dl-icon-btn"
                         disabled={totalHunks === 0}
                         onClick={() => stepHunk(1)}
+                title="Next change"
+                aria-label="Next change"
                         style={{ padding: '0 5px' }}
                       >
                         <ArrowDown size={13} />

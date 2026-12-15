@@ -2,6 +2,7 @@ import { FolderOpen, Undo2, X } from 'lucide-react';
 import { lazy, useEffect } from 'react';
 import { ActionDialogs } from './components/ActionDialogs';
 import { CommitSidebar } from './components/CommitSidebar';
+import { FastTooltip } from './components/FastTooltip';
 import { LoadBoundary } from './components/LoadBoundary';
 import { OperationBanner } from './components/OperationBanner';
 import { TopToolbar } from './components/TopToolbar';
@@ -110,6 +111,7 @@ export function App({ surface = 'diff' }: { surface?: WebviewSurface }) {
 
   return (
     <div className={`dl-shell ${isSidebar ? 'sidebar' : ''}`}>
+      <FastTooltip />
       <TopToolbar compact={isSidebar} />
       <OperationBanner compact={isSidebar} />
 

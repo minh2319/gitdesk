@@ -13,6 +13,7 @@ import {
   Monitor,
   Moon,
   PanelLeft,
+  CloudDownload,
   RefreshCw,
   Sun,
 } from 'lucide-react';
@@ -235,12 +236,12 @@ export function TopToolbar({ compact = false }: { compact?: boolean }) {
               style={compact ? { padding: '0 4px' } : undefined}
               disabled={remoteBusy !== null}
               onClick={() => void runFetch()}
-              title="Fetch from remote (git fetch --prune)"
+              title="Fetch: download new commits and branches from the remote without changing your files (git fetch --prune)"
             >
               {remoteBusy === 'fetch' ? (
                 <Loader2 size={13} className="dl-spin" />
               ) : (
-                <RefreshCw size={13} />
+                <CloudDownload size={13} />
               )}
               {!compact && <span>Fetch</span>}
             </button>
@@ -353,12 +354,17 @@ export function TopToolbar({ compact = false }: { compact?: boolean }) {
           style={compact ? { padding: '0 4px' } : undefined}
           onClick={() => void refreshStatus(true)}
           disabled={!activeRepoRoot}
-          title={`Refresh Git status (F5 / ${describeShortcut('Mod+R')})`}
+          title={`Refresh: read the file changes on this computer again (F5 / ${describeShortcut('Mod+R')})`}
         >
           <RefreshCw size={13} />
         </button>
         {repos.length === 0 && (
-          <button type="button" className="dl-icon-btn primary" onClick={() => void openFolder()}>
+          <button
+            type="button"
+            className="dl-icon-btn primary"
+            title="Open a folder that holds a Git repository"
+            onClick={() => void openFolder()}
+          >
             <FolderOpen size={13} />
             {!compact && <span>Open Folder</span>}
           </button>

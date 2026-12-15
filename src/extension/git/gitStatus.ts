@@ -266,8 +266,38 @@ export function getRepoStatus(repoRoot: string): Promise<RepoStatus> {
   return status;
 }
 
+/**
+ * Reads `git diff --numstat -z` output: "add\tdel\tpath\0", or for a rename "add\tdel\t\0old\0new\0".
+ * Binary files ("-\t-") are left out.
+ */
+export function parseNumstatZ(output: string): Map<string, { additions: number; deletions: number }> {
+  const map = new Map<string, { additions: number; deletions: number }>();
+  const parts = output.split('\0');
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i];
+    if (!entry) {
+      continue;
+    }
+    const m = /^(\d+|-)\t(\d+|-)\t(.*)$/s.exec(entry);
+    if (!m) {
+      continue;
+    }
+    let filePath = m[3];
+    if (filePath === '') {
+      // Rename: the old and new paths follow as their own fields
+      filePath = parts[i + 2] ?? '';
+      i += 2;
+    }
+    if (m[1] === '-' || m[2] === '-' || !filePath) {
+      continue;
+    }
+    map.set(filePath, { additions: Number(m[1]), deletions: Number(m[2]) });
+  }
+  return map;
+}
+
 async function readRepoStatus(repoRoot: string): Promise<RepoStatus> {
-  const [res, operation] = await Promise.all([
+  const [res, operation, numstat] = await Promise.all([
     runGit(repoRoot, [
       'status',
       '--porcelain=v2',
@@ -276,9 +306,24 @@ async function readRepoStatus(repoRoot: string): Promise<RepoStatus> {
       '-z',
     ]),
     detectGitOperation(repoRoot),
+    // Line counts for the changes list. diff-index only reads the index, where `git diff` would
+    // refresh and rewrite it. A repo with no commit yet has no HEAD to compare with.
+    runGit(repoRoot, ['diff-index', '--numstat', '-z', '-M', 'HEAD'], {
+      allowExitCodes: [0, 1, 128],
+    }).catch(() => null),
   ]);
   const parsed = parsePorcelainV2Status(String(res.stdout), repoRoot);
   parsed.operation = operation;
+  if (numstat && numstat.exitCode === 0) {
+    const stats = parseNumstatZ(String(numstat.stdout ?? ''));
+    for (const file of parsed.files) {
+      const stat = stats.get(file.path);
+      if (stat) {
+        file.additions = stat.additions;
+        file.deletions = stat.deletions;
+      }
+    }
+  }
   return parsed;
 }
 

@@ -9,6 +9,10 @@ import {
   EyeOff,
   FileCode2,
   FileDiff,
+  FileImage,
+  FileJson,
+  FileSpreadsheet,
+  FileText,
   Folder,
   FolderInput,
   FolderOpen,
@@ -26,8 +30,10 @@ import {
   Pencil,
   RotateCcw,
   Search,
+  Settings2,
   Sparkles,
   Trash2,
+  Wrench,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { describeShortcut, fileManagerLabel } from '../lib/platform';
@@ -51,6 +57,7 @@ import {
 } from '../lib/changelists';
 import { useVisibleRange } from '../lib/virtualRows';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
+import { paneStyle, Splitter, usePaneSize } from './Splitter';
 import { TriCheckbox } from './TriCheckbox';
 
 /** Height of a row with the gap below it, as in .dl-tree-row */
@@ -64,6 +71,48 @@ const STATUS_LETTER: Record<DisplayStatus, string> = {
   untracked: '?',
   conflicted: '!',
 };
+
+const STATUS_TITLE: Record<DisplayStatus, string> = {
+  modified: 'Modified',
+  added: 'Added',
+  deleted: 'Deleted',
+  renamed: 'Renamed',
+  untracked: 'Unversioned (not tracked by Git yet)',
+  conflicted: 'Merge conflict',
+};
+
+/** An icon that tells the kind of file at a glance */
+function FileKindIcon({ name }: { name: string }) {
+  const lower = name.toLowerCase();
+  const ext = lower.includes('.') ? lower.slice(lower.lastIndexOf('.') + 1) : '';
+  const style = { flexShrink: 0 } as const;
+  if (['md', 'mdx', 'txt', 'rst', 'adoc'].includes(ext)) {
+    return <FileText size={13} className="dl-file-icon kind-doc" style={style} />;
+  }
+  if (['csv', 'tsv', 'xls', 'xlsx'].includes(ext)) {
+    return <FileSpreadsheet size={13} className="dl-file-icon kind-sheet" style={style} />;
+  }
+  if (['json', 'jsonc'].includes(ext)) {
+    return <FileJson size={13} className="dl-file-icon kind-json" style={style} />;
+  }
+  if (['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'ico', 'bmp'].includes(ext)) {
+    return <FileImage size={13} className="dl-file-icon kind-image" style={style} />;
+  }
+  if (
+    ['ini', 'cfg', 'conf', 'toml', 'yml', 'yaml', 'env', 'properties', 'config'].includes(ext) ||
+    lower.startsWith('.')
+  ) {
+    return <Settings2 size={13} className="dl-file-icon kind-config" style={style} />;
+  }
+  if (['makefile', 'dockerfile', 'rakefile', 'gemfile', 'procfile'].includes(lower) || ext === 'mk') {
+    return <Wrench size={13} className="dl-file-icon kind-build" style={style} />;
+  }
+  return <FileCode2 size={13} className="dl-file-icon kind-code" style={style} />;
+}
+
+function isStagedFile(f: FileChange): boolean {
+  return f.stageState === 'staged' || f.stageState === 'partial';
+}
 
 async function copyText(text: string): Promise<void> {
   try {
@@ -132,6 +181,11 @@ export function CommitSidebar({
   const { move: moveToList, remove: removeList, includeOnly, setActive } = useChangelistStore.getState();
   const openDialog = useActionStore((s) => s.openDialog);
 
+  const commitPane = usePaneSize('commitBox');
+  const lastSuggestion = useRepoStore((s) => s.lastSuggestion);
+  const commitSuggestions = useRepoStore((s) => s.commitSuggestions);
+  const showingSuggestion =
+    commitMessage.trim().length > 0 && commitSuggestions.includes(commitMessage.trim());
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const draggedPathsRef = useRef<string[]>([]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -271,6 +325,20 @@ export function CommitSidebar({
         next.add(id);
       }
       return next;
+    });
+  };
+
+  const askRollback = (file: FileChange) => {
+    const isDeleted = file.displayStatus === 'deleted';
+    setConfirmDiscard({
+      title: isDeleted ? 'Restore deleted file?' : 'Rollback changes?',
+      description: isDeleted
+        ? 'Restores the file back to HEAD (both index and working tree).'
+        : 'Discards local and staged changes in this file, restoring HEAD. You can undo this.',
+      confirmLabel: isDeleted ? 'Restore' : 'Rollback',
+      paths: [file.path],
+      items: [{ path: file.path, isUntracked: false, origPath: file.origPath }],
+      successLabel: `${isDeleted ? 'Restored' : 'Reverted'} ${file.path}`,
     });
   };
 
@@ -700,17 +768,7 @@ export function CommitSidebar({
           label: isDeleted ? 'Restore File from HEAD…' : 'Rollback Changes…',
           icon: <RotateCcw size={13} />,
           danger: true,
-          onSelect: () =>
-            setConfirmDiscard({
-              title: isDeleted ? 'Restore deleted file?' : 'Rollback changes?',
-              description: isDeleted
-                ? 'Restores the file back to HEAD (both index and working tree).'
-                : 'Discards local and staged changes in this file, restoring HEAD. You can undo this.',
-              confirmLabel: isDeleted ? 'Restore' : 'Rollback',
-              paths: [file.path],
-              items: [{ path: file.path, isUntracked: false, origPath: file.origPath }],
-              successLabel: `${isDeleted ? 'Restored' : 'Reverted'} ${file.path}`,
-            }),
+          onSelect: () => askRollback(file),
         });
       }
 
@@ -930,7 +988,10 @@ export function CommitSidebar({
           (node.file.path === selectedPath || selectedSet.has(node.file.path)),
       );
     const isMenuOpen = contextMenu?.nodeId === node.id;
-    const indentPx = 8 + depth * 14;
+    const nodeFiles = node.kind === 'file' ? [] : collectNodeFiles(node);
+    const includedCount = nodeFiles.filter(isStagedFile).length;
+    const file = node.file;
+    const hasStats = file?.additions !== undefined && file?.deletions !== undefined;
 
     return (
       <div
@@ -971,7 +1032,7 @@ export function CommitSidebar({
           }
           setDropTarget(null);
         }}
-        style={{ paddingLeft: indentPx }}
+        style={{ paddingLeft: depth > 0 ? 2 : 8 }}
         title={
           node.file?.origPath
             ? `${node.file.origPath} → ${node.file.path}`
@@ -1014,40 +1075,51 @@ export function CommitSidebar({
           }
         }}
       >
+        {depth > 0 && (
+          <span className="dl-indent" aria-hidden="true">
+            {Array.from({ length: depth }, (_, i) => (
+              <span key={i} className="dl-indent-guide" />
+            ))}
+          </span>
+        )}
         <span className={`dl-chevron ${isCollapsed ? '' : 'open'}`}>
           {node.kind !== 'file' && <ChevronRight size={13} />}
         </span>
 
         {node.id === 'group:conflicts' ||
         node.id.startsWith('group:conflicts:') ||
-        node.file?.stageState === 'conflicted' ? (
-          <GitMerge size={14} style={{ color: 'var(--jb-danger)', flexShrink: 0 }} />
+        file?.stageState === 'conflicted' ? (
+          <span title="Merge conflict: resolve it before committing" style={{ display: 'inline-flex' }}>
+            <GitMerge size={14} style={{ color: 'var(--jb-danger)', flexShrink: 0 }} />
+          </span>
         ) : (
           <TriCheckbox
             state={node.checkState}
             onClick={() => handleToggleCheck(node)}
             ariaLabel={`Stage ${node.name}`}
+            title={
+              node.checkState === 'checked'
+                ? `Exclude ${node.kind === 'file' ? 'this file' : `these ${node.fileCount} files`} from the commit`
+                : `Include ${node.kind === 'file' ? 'this file' : `these ${node.fileCount} files`} in the commit`
+            }
           />
         )}
 
-        {node.kind === 'dir' && <Folder size={13} style={{ color: 'var(--jb-text-muted)', flexShrink: 0 }} />}
-        {node.kind === 'file' && node.file?.stageState !== 'conflicted' && (
-          <FileCode2 size={13} style={{ color: 'var(--jb-text-muted)', flexShrink: 0 }} />
-        )}
+        {node.kind === 'dir' && <Folder size={13} className="dl-folder-icon" style={{ flexShrink: 0 }} />}
+        {node.kind === 'file' && file?.stageState !== 'conflicted' && <FileKindIcon name={node.name} />}
 
         <span
           className={`dl-node-name ${node.kind} ${
             node.id === 'group:conflicts' ? 'status-conflicted' : ''
-          } ${node.file ? `status-${node.file.displayStatus}` : ''}`}
+          } ${file ? `status-${file.displayStatus}` : ''}`}
         >
           {node.name}
-          {node.kind !== 'file' && (
-            <span className="dl-count-badge">
-              {' '}
-              ({node.fileCount} {node.fileCount === 1 ? 'file' : 'files'})
-            </span>
-          )}
         </span>
+        {node.kind === 'group' && (
+          <span className="dl-group-count" title={`${node.fileCount} ${node.fileCount === 1 ? 'file' : 'files'}`}>
+            {node.fileCount}
+          </span>
+        )}
         {listNames.length > 0 &&
           node.kind === 'group' &&
           (node.changelist ?? (node.id === 'group:changes' ? null : undefined)) === activeList && (
@@ -1055,10 +1127,66 @@ export function CommitSidebar({
               Active
             </span>
           )}
+        {node.kind === 'group' && includedCount > 0 && (
+          <span className="dl-included-count" title={`${includedCount} of ${node.fileCount} files are in the commit`}>
+            <b>{includedCount}</b> selected
+          </span>
+        )}
+        {node.kind === 'dir' && (
+          <span className="dl-row-count" title={`${node.fileCount} ${node.fileCount === 1 ? 'file' : 'files'}`}>
+            {node.fileCount}
+          </span>
+        )}
 
-        {node.file && (
-          <span className={`dl-status-letter status-${node.file.displayStatus}`}>
-            {STATUS_LETTER[node.file.displayStatus]}
+        {file && hasStats && (
+          <span
+            className="dl-line-stats"
+            title={`${file.additions} lines added, ${file.deletions} lines removed (against HEAD)`}
+          >
+            <span className="add">+{file.additions}</span>
+            <span className="del">−{file.deletions}</span>
+          </span>
+        )}
+
+        {file && file.stageState !== 'conflicted' && (
+          <span className="dl-row-actions">
+            {file.displayStatus !== 'deleted' && (
+              <button
+                type="button"
+                className="dl-row-menu-btn"
+                title="Open file in editor"
+                aria-label={`Open ${node.name} in editor`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void openFileInEditor(file.path, 0);
+                }}
+              >
+                <ExternalLink size={12} />
+              </button>
+            )}
+            {file.stageState !== 'untracked' && (
+              <button
+                type="button"
+                className="dl-row-menu-btn"
+                title={file.displayStatus === 'deleted' ? 'Restore file from HEAD…' : 'Rollback changes in this file…'}
+                aria-label={`Rollback ${node.name}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  askRollback(file);
+                }}
+              >
+                <RotateCcw size={12} />
+              </button>
+            )}
+          </span>
+        )}
+
+        {file && (
+          <span
+            className={`dl-status-letter status-${file.displayStatus}`}
+            title={STATUS_TITLE[file.displayStatus]}
+          >
+            {STATUS_LETTER[file.displayStatus]}
           </span>
         )}
 
@@ -1166,7 +1294,18 @@ export function CommitSidebar({
         )}
       </div>
 
-      <div className="dl-commit-box">
+      <Splitter
+        pane={commitPane}
+        orientation="horizontal"
+        sizedAfter
+        min={130}
+        reserve={130}
+        label="Commit message height"
+      />
+      <div
+        className={`dl-commit-box ${commitPane.size !== undefined ? 'sized' : ''}`}
+        style={paneStyle(commitPane.size, 'height', 130)}
+      >
         <div className="dl-commit-header-row" ref={historyWrapRef}>
           <span style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--jb-text-muted)' }}>
             Commit Message
@@ -1180,9 +1319,15 @@ export function CommitSidebar({
               title={
                 files.length === 0
                   ? 'No changed files to suggest a commit message from'
-                  : stagedCount > 0
-                    ? 'Suggest commit message from staged changes'
-                    : 'Suggest commit message from working tree changes'
+                  : `${showingSuggestion ? 'Suggest another commit message' : 'Suggest a commit message'} from ${
+                      stagedCount > 0
+                        ? `the ${stagedCount} selected ${stagedCount === 1 ? 'file' : 'files'}`
+                        : 'all changed files (unversioned files left out)'
+                    }${
+                      showingSuggestion && lastSuggestion
+                        ? ` · last one by ${lastSuggestion.source === 'ai' ? 'AI' : 'Smart Diff'} from ${lastSuggestion.fileCount} ${lastSuggestion.fileCount === 1 ? 'file' : 'files'}`
+                        : ''
+                    }`
               }
               onClick={() => void suggestCommitMessage()}
             >

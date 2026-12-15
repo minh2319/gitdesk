@@ -84,7 +84,14 @@ export function InteractiveRebaseModal({
           <h4 style={{ margin: 0 }}>
             Interactive Rebase onto <code>{ontoShortHash}</code> ({items.length} commits)
           </h4>
-          <button type="button" className="dl-icon-btn" style={{ padding: '0 4px' }} onClick={onClose}>
+          <button
+            type="button"
+            className="dl-icon-btn"
+            style={{ padding: '0 4px' }}
+            title="Close"
+            aria-label="Close"
+            onClick={onClose}
+          >
             <X size={14} />
           </button>
         </div>

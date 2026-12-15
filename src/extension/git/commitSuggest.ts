@@ -163,6 +163,31 @@ function extractAddedLines(patch: string): string[] {
   return lines;
 }
 
+/** Added lines that belong to code files: words in docs or data say nothing about a bug fix */
+function extractAddedCodeLines(patch: string): string[] {
+  const lines: string[] = [];
+  let inCode = true;
+  for (const line of patch.split('\n')) {
+    if (line.startsWith('+++')) {
+      const target = line.replace(/^\+\+\+ (b\/)?/, '');
+      inCode = !isDocFile(target) && !isDataFile(target);
+      continue;
+    }
+    if (!inCode || !line.startsWith('+')) {
+      continue;
+    }
+    const content = line.slice(1).trim();
+    if (content) {
+      lines.push(content);
+    }
+  }
+  return lines;
+}
+
+function isDataFile(filePath: string): boolean {
+  return /\.(csv|tsv|xlsx?|json|xml|sql|txt)$/i.test(filePath);
+}
+
 function extractMarkdownHeading(addedLines: string[]): string | null {
   for (const line of addedLines) {
     const m = /^#{1,4}\s+(.+)$/.exec(line);
@@ -197,8 +222,11 @@ function extractAddedSymbol(addedLines: string[]): string | null {
   return null;
 }
 
-function hasFixSignal(files: DiffFileStat[], addedLines: string[]): boolean {
-  const joined = `${files.map((f) => f.path).join(' ')}\n${addedLines.slice(0, 60).join('\n')}`;
+function hasFixSignal(files: DiffFileStat[], addedCodeLines: string[]): boolean {
+  const codePaths = files
+    .filter((f) => !isDocFile(f.path) && !isDataFile(f.path))
+    .map((f) => f.path);
+  const joined = `${codePaths.join(' ')}\n${addedCodeLines.slice(0, 60).join('\n')}`;
   return /\b(fix|bug|error|catch|fallback|guard|null|undefined|retry|timeout|prevent|clamp|handle|sanitize)\b/i.test(
     joined,
   );
@@ -209,6 +237,7 @@ function classifyCommitType(
   addedLines: string[],
   totalAdd: number,
   totalDel: number,
+  addedCodeLines: string[] = addedLines,
 ): string {
   if (files.every((f) => isDocFile(f.path))) {
     return 'docs';
@@ -222,10 +251,15 @@ function classifyCommitType(
   if (files.every((f) => f.status === 'deleted') || files.every((f) => isChoreFile(f.path))) {
     return 'chore';
   }
+  // Only docs, data and config files: no code changed
+  if (files.every((f) => isDocFile(f.path) || isDataFile(f.path) || isChoreFile(f.path))) {
+    const docCount = files.filter((f) => isDocFile(f.path)).length;
+    return docCount * 2 >= files.length ? 'docs' : 'chore';
+  }
   if (files.every((f) => f.status === 'added' || f.status === 'untracked')) {
     return 'feat';
   }
-  if (hasFixSignal(files, addedLines)) {
+  if (hasFixSignal(files, addedCodeLines)) {
     return 'fix';
   }
   if (totalAdd > totalDel * 2 + 5 && extractAddedSymbol(addedLines)) {
@@ -256,57 +290,179 @@ function statusVerb(status: DisplayStatus): string {
   }
 }
 
-export function buildHeuristicCommitMessage(snapshot: CommitDiffSnapshot): string {
+/** The part of a path a summary names: the file itself at the root, else its first two folders */
+function areaOf(filePath: string): string {
+  const parts = filePath.split('/').filter(Boolean);
+  if (parts.length <= 1) {
+    return filePath;
+  }
+  return parts.slice(0, Math.min(2, parts.length - 1)).join('/');
+}
+
+interface AreaSummary {
+  area: string;
+  files: DiffFileStat[];
+}
+
+function summarizeAreas(files: DiffFileStat[]): AreaSummary[] {
+  const byArea = new Map<string, DiffFileStat[]>();
+  for (const f of files) {
+    const area = areaOf(f.path);
+    byArea.set(area, [...(byArea.get(area) ?? []), f]);
+  }
+  return [...byArea.entries()]
+    .map(([area, list]) => ({ area, files: list }))
+    .sort((a, b) => b.files.length - a.files.length || a.area.localeCompare(b.area));
+}
+
+function listWithMore(names: string[], max: number): string {
+  if (names.length <= max) {
+    return names.join(', ');
+  }
+  return `${names.slice(0, max).join(', ')} and ${names.length - max} more`;
+}
+
+function leadVerbOf(files: DiffFileStat[]): string {
+  const first = statusVerb(files[0].status);
+  return files.every((f) => statusVerb(f.status) === first) ? first : 'update';
+}
+
+function lineStats(files: DiffFileStat[]): string {
+  const add = files.reduce((sum, f) => sum + f.additions, 0);
+  const del = files.reduce((sum, f) => sum + f.deletions, 0);
+  return add + del > 0 ? ` (+${add} -${del})` : '';
+}
+
+function fileBullets(files: DiffFileStat[], withStats: boolean): string[] {
+  const bullets = files
+    .slice(0, 5)
+    .map((f) => `- ${statusVerb(f.status)} ${f.path}${withStats ? lineStats([f]) : ''}`);
+  if (files.length > 5) {
+    bullets.push(`- ...and ${files.length - 5} more files`);
+  }
+  return bullets;
+}
+
+function withBody(subject: string, bullets: string[]): string {
+  return bullets.length > 0 ? `${subject}\n\n${bullets.join('\n')}` : subject;
+}
+
+const KIND_PHRASE: Record<string, string> = {
+  docs: 'update documentation',
+  chore: 'update project configuration',
+  test: 'update tests',
+  style: 'update styles',
+};
+
+/**
+ * Several distinct messages for the same changes, best first, so asking again gives another one
+ */
+export function buildHeuristicCandidates(snapshot: CommitDiffSnapshot): string[] {
   const { files, patch } = snapshot;
   if (files.length === 0) {
-    return 'chore: update repository files';
+    return ['chore: update repository files'];
   }
 
   const totalAdd = files.reduce((sum, f) => sum + f.additions, 0);
   const totalDel = files.reduce((sum, f) => sum + f.deletions, 0);
   const addedLines = extractAddedLines(patch);
-  const commitType = classifyCommitType(files, addedLines, totalAdd, totalDel);
+  const addedCodeLines = extractAddedCodeLines(patch);
+  const commitType = classifyCommitType(files, addedLines, totalAdd, totalDel, addedCodeLines);
   const scope = inferScope(files, commitType);
   const prefix = scope ? `${commitType}(${scope})` : commitType;
+  const leadVerb = leadVerbOf(files);
+  const areas = summarizeAreas(files);
+  const areaNames = areas.map((a) => a.area);
+  const heading = extractMarkdownHeading(addedLines);
+  const symbol = extractAddedSymbol(addedCodeLines);
+  const baseNames = files.map((f) => path.posix.basename(f.path));
 
   let description: string;
   if (files.length === 1) {
-    const file = files[0];
-    const baseName = path.posix.basename(file.path);
-    const verb = statusVerb(file.status);
-
+    const verb = statusVerb(files[0].status);
     if (commitType === 'docs') {
-      const heading = extractMarkdownHeading(addedLines);
-      description = heading ? `${verb} ${baseName} (${heading})` : `${verb} ${baseName}`;
+      description = heading ? `${verb} ${baseNames[0]} (${heading})` : `${verb} ${baseNames[0]}`;
     } else {
-      const symbol = extractAddedSymbol(addedLines);
-      description = symbol ? `${verb} ${symbol} in ${baseName}` : `${verb} ${baseName}`;
+      description = symbol ? `${verb} ${symbol} in ${baseNames[0]}` : `${verb} ${baseNames[0]}`;
     }
   } else if (files.length <= 3) {
-    const allSameVerb = files.every((f) => statusVerb(f.status) === statusVerb(files[0].status));
-    const leadVerb = allSameVerb ? statusVerb(files[0].status) : 'update';
-    const names = files.map((f) => path.posix.basename(f.path)).join(', ');
-    description = `${leadVerb} ${names}`;
+    description = `${leadVerb} ${baseNames.join(', ')}`;
+  } else if (scope !== null) {
+    description = `${leadVerb} ${files.length} ${scope} files`;
   } else {
-    const allAdded = files.every((f) => f.status === 'added' || f.status === 'untracked');
-    const allDeleted = files.every((f) => f.status === 'deleted');
-    const leadVerb = allAdded ? 'add' : allDeleted ? 'remove' : 'update';
-    const areaLabel = scope ? `${scope} files` : `${files.length} files`;
-    description =
-      scope !== null ? `${leadVerb} ${files.length} ${areaLabel}` : `${leadVerb} ${areaLabel}`;
+    description = `${leadVerb} ${listWithMore(areaNames, 3)}`;
   }
 
-  const subject = truncateSubject(`${prefix}: ${description}`);
+  const candidates: string[] = [];
+  const mainSubject = truncateSubject(`${prefix}: ${description}`);
+  candidates.push(files.length < 4 ? mainSubject : withBody(mainSubject, fileBullets(files, false)));
 
-  if (files.length < 4) {
-    return subject;
+  // By area, with the size of each
+  const areaBullets =
+    areas.length > 1
+      ? areas
+          .slice(0, 5)
+          .map((a) =>
+            a.files.length === 1
+              ? `- ${statusVerb(a.files[0].status)} ${a.files[0].path}${lineStats(a.files)}`
+              : `- ${a.area}: ${leadVerbOf(a.files)} ${a.files.length} files${lineStats(a.files)}`,
+          )
+          .concat(areas.length > 5 ? [`- ...and ${areas.length - 5} more areas`] : [])
+      : fileBullets(files, true);
+  candidates.push(
+    withBody(
+      truncateSubject(`${prefix}: ${leadVerb} ${listWithMore(areaNames.length > 1 ? areaNames : baseNames, 2)}`),
+      files.length > 1 ? areaBullets : [],
+    ),
+  );
+
+  // By what changed rather than where
+  const topArea = areaNames[0];
+  let kindDescription = KIND_PHRASE[commitType] ?? '';
+  if (commitType === 'docs' && heading) {
+    kindDescription = `document ${heading}`;
+  } else if (commitType === 'feat') {
+    kindDescription = `add ${symbol ?? topArea}`;
+  } else if (commitType === 'fix') {
+    kindDescription = `fix ${symbol ? `${symbol} in ` : ''}${topArea}`;
+  } else if (commitType === 'refactor') {
+    kindDescription = `refactor ${symbol ?? topArea}`;
+  }
+  if (kindDescription) {
+    candidates.push(withBody(truncateSubject(`${prefix}: ${kindDescription}`), files.length > 1 ? fileBullets(files, true) : []));
   }
 
-  const bullets = files.slice(0, 5).map((f) => `- ${statusVerb(f.status)} ${f.path}`);
-  if (files.length > 5) {
-    bullets.push(`- ...and ${files.length - 5} more files`);
+  // The short form: one line only
+  candidates.push(mainSubject);
+
+  const seen = new Set<string>();
+  return candidates.filter((c) => {
+    const key = c.trim();
+    if (seen.has(key)) {
+      return false;
+    }
+    seen.add(key);
+    return true;
+  });
+}
+
+export function buildHeuristicCommitMessage(snapshot: CommitDiffSnapshot): string {
+  return buildHeuristicCandidates(snapshot)[0];
+}
+
+/** The next message not suggested yet; once all were used, they come round again */
+export function pickHeuristicCommitMessage(
+  snapshot: CommitDiffSnapshot,
+  variant = 0,
+  avoid: readonly string[] = [],
+): string {
+  const candidates = buildHeuristicCandidates(snapshot);
+  const used = new Set(avoid.map((m) => m.trim()));
+  const fresh = candidates.filter((c) => !used.has(c.trim()));
+  if (fresh.length > 0) {
+    return fresh[0];
   }
-  return `${subject}\n\n${bullets.join('\n')}`;
+  return candidates[Math.abs(variant) % candidates.length];
 }
 
 function parseNumstat(output: string): Map<string, { additions: number; deletions: number }> {
@@ -351,7 +507,7 @@ async function readUntrackedSample(
   }
 }
 
-function buildAiPrompt(snapshot: CommitDiffSnapshot): string {
+function buildAiPrompt(snapshot: CommitDiffSnapshot, avoid: readonly string[] = []): string {
   const fileSummary = snapshot.files
     .slice(0, 30)
     .map((f) => `- [${f.status}] ${f.path} (+${f.additions}/-${f.deletions})`)
@@ -383,15 +539,31 @@ function buildAiPrompt(snapshot: CommitDiffSnapshot): string {
     '',
     recentSection,
     patchExcerpt ? `Diff excerpt:\n${patchExcerpt}` : '',
+    avoid.length > 0
+      ? `\nAlready suggested (write a clearly different message: another wording or focus, never one of these):\n${avoid
+          .slice(-5)
+          .map((m) => `- ${m.split('\n')[0]}`)
+          .join('\n')}`
+      : '',
   ]
     .filter(Boolean)
     .join('\n');
 }
 
+export interface SuggestOptions {
+  /** How many suggestions were already shown for these changes; 0 for the first */
+  variant?: number;
+  /** Messages already suggested, which a new suggestion must not repeat */
+  avoid?: string[];
+}
+
 export async function suggestCommitMessage(
   repoRoot: string,
   completeWithAi?: (prompt: string) => Promise<string | null>,
+  options: SuggestOptions = {},
 ): Promise<CommitSuggestionResult> {
+  const variant = options.variant ?? 0;
+  const avoid = (options.avoid ?? []).map((m) => m.trim()).filter(Boolean);
   const status = await getRepoStatus(repoRoot);
   if (status.files.length === 0) {
     throw new GitError('NO_CHANGES', 'No changed files to generate a commit message from.');
@@ -401,7 +573,11 @@ export async function suggestCommitMessage(
     (f) => f.stageState === 'staged' || f.stageState === 'partial',
   );
   const scope: 'staged' | 'workingTree' = stagedFiles.length > 0 ? 'staged' : 'workingTree';
-  const targetFiles = scope === 'staged' ? stagedFiles : status.files;
+  // Unversioned files are left out: they are often build output or scratch files, and a
+  // repo can hold hundreds of them. They count only when nothing else changed.
+  const trackedFiles = status.files.filter((f) => f.stageState !== 'untracked');
+  const targetFiles =
+    scope === 'staged' ? stagedFiles : trackedFiles.length > 0 ? trackedFiles : status.files;
 
   const numstatArgs =
     scope === 'staged' ? ['diff', '--cached', '--numstat'] : ['diff', '--numstat'];
@@ -428,7 +604,7 @@ export async function suggestCommitMessage(
   });
 
   let patch = String(patchRes.stdout ?? '').slice(0, MAX_PATCH_CHARS);
-  if (scope === 'workingTree' && patch.length < MAX_PATCH_CHARS) {
+  if (scope === 'workingTree' && trackedFiles.length === 0 && patch.length < MAX_PATCH_CHARS) {
     const untracked = targetFiles.filter((f) => f.stageState === 'untracked');
     const untrackedSample = await readUntrackedSample(repoRoot, untracked, patch.length);
     if (untrackedSample) {
@@ -446,10 +622,10 @@ export async function suggestCommitMessage(
 
   if (completeWithAi) {
     try {
-      const rawAi = await completeWithAi(buildAiPrompt(snapshot));
+      const rawAi = await completeWithAi(buildAiPrompt(snapshot, avoid));
       if (rawAi) {
         const sanitized = sanitizeCommitSuggestion(rawAi);
-        if (sanitized.length > 0) {
+        if (sanitized.length > 0 && !avoid.includes(sanitized.trim())) {
           return {
             message: sanitized,
             source: 'ai',
@@ -464,7 +640,7 @@ export async function suggestCommitMessage(
   }
 
   return {
-    message: buildHeuristicCommitMessage(snapshot),
+    message: pickHeuristicCommitMessage(snapshot, variant, avoid),
     source: 'heuristic',
     scope,
     fileCount: files.length,

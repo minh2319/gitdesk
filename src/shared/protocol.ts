@@ -138,6 +138,10 @@ export interface FileChange {
   stageState: StageState;
   displayStatus: DisplayStatus;
   conflictCode?: string;
+  /** Lines added against HEAD, staged and unstaged together; absent for binary or untracked files */
+  additions?: number;
+  /** Lines removed against HEAD; absent for binary or untracked files */
+  deletions?: number;
 }
 
 export interface RepoInfo {
@@ -463,7 +467,7 @@ export type WebviewRequest =
   | { type: 'commitAndPush'; repoRoot: string; message: string; amend: boolean }
   | { type: 'getLastCommitMessage'; repoRoot: string }
   | { type: 'getRecentCommitMessages'; repoRoot: string; limit?: number }
-  | { type: 'suggestCommitMessage'; repoRoot: string }
+  | { type: 'suggestCommitMessage'; repoRoot: string; variant?: number; avoid?: string[] }
   | {
       type: 'writeWorkingFile';
       repoRoot: string;

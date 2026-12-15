@@ -58,7 +58,7 @@ Arrange it the way you like: drag the bars between panes, put the diff below or 
 
 | | |
 |---|---|
-| **Commit** | Tick files, single changes or single lines. Amend, push, reuse earlier messages, or get one suggested. |
+| **Commit** | Tick files, single changes or single lines, and see how many lines each adds and removes. Amend, push, reuse earlier messages, or get one suggested; press **Suggest** again for a different one. Drag the bar above the message to make it taller. |
 | **Changelists** | Keep work apart in named lists, each with its own message, and commit one at a time. |
 | **Checks** | A warning before you commit conflict markers, debugger statements and similar leftovers. |
 | **Diff** | Side by side or unified, with syntax colours, changed words, folding and blame. Edit the right side directly. |

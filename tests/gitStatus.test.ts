@@ -4,7 +4,13 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
 import { resolveSafeRepoPath } from '../src/extension/git/gitRunner';
-import { isBinaryBuffer, loadFileDiff, parsePorcelainV2Status } from '../src/extension/git/gitStatus';
+import {
+  getRepoStatus,
+  isBinaryBuffer,
+  loadFileDiff,
+  parseNumstatZ,
+  parsePorcelainV2Status,
+} from '../src/extension/git/gitStatus';
 
 describe('parsePorcelainV2Status', () => {
   it('parses branch ahead/behind, ordinary, partial, renamed, deleted, and UTF-8 space paths', () => {
@@ -81,5 +87,53 @@ describe('isBinaryBuffer, path safety & loadFileDiff', () => {
     expect(binDoc.kind).toBe('binary');
     expect(binDoc.rightSize).toBe(4);
     await fs.rm(dir, { recursive: true, force: true });
+  });
+});
+
+describe('parseNumstatZ', () => {
+  it('reads plain entries and renames, and skips binary files', () => {
+    const stats = parseNumstatZ('3\t1\tsrc/a.ts\0' + '-\t-\timg.png\0' + '2\t0\t\0old name.md\0new name.md\0');
+    expect(stats.get('src/a.ts')).toEqual({ additions: 3, deletions: 1 });
+    expect(stats.has('img.png')).toBe(false);
+    expect(stats.get('new name.md')).toEqual({ additions: 2, deletions: 0 });
+    expect(stats.has('old name.md')).toBe(false);
+  });
+});
+
+describe('getRepoStatus line counts', () => {
+  it('counts staged and unstaged lines against HEAD, and none for untracked files', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gitdesk-numstat-'));
+    try {
+      const git = (...args: string[]) => execFileSync('git', args, { cwd: dir });
+      git('init', '-b', 'main');
+      git('config', 'user.name', 'T');
+      git('config', 'user.email', 't@example.com');
+      await fs.writeFile(path.join(dir, 'a.txt'), 'one\ntwo\n');
+      git('add', '.');
+      git('commit', '-m', 'init');
+      await fs.writeFile(path.join(dir, 'a.txt'), 'one\nTWO\nthree\n');
+      git('add', 'a.txt');
+      await fs.appendFile(path.join(dir, 'a.txt'), 'four\n');
+      await fs.writeFile(path.join(dir, 'new.txt'), 'x\n');
+      const status = await getRepoStatus(dir);
+      const a = status.files.find((f) => f.path === 'a.txt');
+      expect(a).toMatchObject({ additions: 3, deletions: 1 });
+      const added = status.files.find((f) => f.path === 'new.txt');
+      expect(added?.additions).toBeUndefined();
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('still reads the status of a repo with no commit yet', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gitdesk-numstat-'));
+    try {
+      execFileSync('git', ['init', '-b', 'main'], { cwd: dir });
+      await fs.writeFile(path.join(dir, 'a.txt'), 'x\n');
+      const status = await getRepoStatus(dir);
+      expect(status.files.map((f) => f.path)).toEqual(['a.txt']);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 });

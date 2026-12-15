@@ -88,7 +88,10 @@ export interface GitBridge {
   commitAndPush(repoRoot: string, message: string, amend: boolean): Promise<CommitResult>;
   getLastCommitMessage(repoRoot: string): Promise<string>;
   getRecentCommitMessages(repoRoot: string, limit?: number): Promise<string[]>;
-  suggestCommitMessage(repoRoot: string): Promise<CommitSuggestionResult>;
+  suggestCommitMessage(
+    repoRoot: string,
+    options?: { variant?: number; avoid?: string[] },
+  ): Promise<CommitSuggestionResult>;
   writeWorkingFile(
     repoRoot: string,
     path: string,
@@ -315,8 +318,8 @@ export function createVsCodeBridge(): GitBridge {
       call<string>({ type: 'getLastCommitMessage', repoRoot }),
     getRecentCommitMessages: (repoRoot, limit = 15) =>
       call<string[]>({ type: 'getRecentCommitMessages', repoRoot, limit }),
-    suggestCommitMessage: (repoRoot) =>
-      call<CommitSuggestionResult>({ type: 'suggestCommitMessage', repoRoot }),
+    suggestCommitMessage: (repoRoot, options) =>
+      call<CommitSuggestionResult>({ type: 'suggestCommitMessage', repoRoot, ...options }),
     writeWorkingFile: (repoRoot, path, content, lineEnding, expectedContent) =>
       call<void>({
         type: 'writeWorkingFile',

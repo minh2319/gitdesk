@@ -1,6 +1,6 @@
 # GitDesk — Progress & Architecture Handoff
 
-> **Current Version:** `0.8.6` (`main` branch)  
+> **Current Version:** `0.8.7` (`main` branch)  
 > **Target:** JetBrains WebStorm / IntelliJ IDEA–grade Git suite natively inside **Antigravity IDE**, **VS Code**, **Cursor**, and **Windsurf** (~620 KB `.vsix`, zero JVM overhead, zero `.idea` clutter).  
 > **Checks:** `npm run typecheck`, `npm test` and `npm run build`, also run by CI on Linux, Windows and macOS.
 
@@ -64,8 +64,9 @@ src/
     │   └── debouncedFlusher.ts    # Editable pane draft flush guard
     ├── components/
     │   ├── TopToolbar.tsx         # Diff | Git Log | Stash switcher, branch popover, Fetch/Pull/Push, Theme toggle
+    │   ├── FastTooltip.tsx        # Shows any `title` as a tooltip after 300 ms instead of the webview's ~1 s
     │   ├── OperationBanner.tsx    # Active Merge/Rebase/Cherry-Pick/Revert Continue/Skip/Abort bar
-    │   ├── CommitSidebar.tsx      # Changes tree, multi-select, right-click menu, Suggest, History, Commit box
+    │   ├── CommitSidebar.tsx      # Changes tree (line counts, file-kind icons, indent guides, hover actions), multi-select, right-click menu, Suggest, History, resizable Commit box
     │   ├── ContextMenu.tsx        # Viewport-clamped JetBrains popup menu
     │   ├── Splitter.tsx           # Draggable bar between panes; sizes saved in the `paneSizes` preference
     │   ├── FloatingFrame.tsx      # Movable, resizable window floating over the page (the floating commit diff)
@@ -115,7 +116,7 @@ npm run package     # Package .vsix and copy automatically to ~/Downloads/
 
 ## 5. Open Work
 
-Done in 0.8.0 to 0.8.6: see `CHANGELOG.md`.
+Done in 0.8.0 to 0.8.7: see `CHANGELOG.md`.
 
 1. See whether loading language packs on demand makes `SideBySideDiff.js` (835 KB) noticeably smaller.
 2. Measure a repository with thousands of changed files before and after the refresh changes.

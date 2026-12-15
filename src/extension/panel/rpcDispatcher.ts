@@ -173,7 +173,10 @@ async function handleRequest(request: WebviewRequest, adapters: RpcHostAdapters)
     case 'getRecentCommitMessages':
       return getRecentCommitMessages(request.repoRoot, request.limit);
     case 'suggestCommitMessage':
-      return suggestCommitMessage(request.repoRoot, adapters.completeWithAi);
+      return suggestCommitMessage(request.repoRoot, adapters.completeWithAi, {
+        variant: request.variant,
+        avoid: request.avoid,
+      });
     case 'writeWorkingFile':
       await writeWorkingFile(
         request.repoRoot,

@@ -639,17 +639,18 @@ textarea {
 }
 
 .dl-node-name.group {
+  flex: 0 1 auto;
   font-weight: 600;
   color: var(--jb-text);
 }
 
 .dl-node-name.dir {
-  color: var(--jb-btn-text);
+  color: var(--jb-text-muted);
   font-weight: 400;
 }
 
 .dl-node-name.status-modified {
-  color: var(--jb-status-modified);
+  color: var(--jb-amber);
 }
 
 .dl-node-name.status-added {
@@ -691,7 +692,7 @@ textarea {
 }
 
 .dl-status-letter.status-modified {
-  color: var(--jb-status-modified);
+  color: var(--jb-amber);
 }
 
 .dl-status-letter.status-added {
@@ -712,6 +713,130 @@ textarea {
 
 .dl-status-letter.status-conflicted {
   color: var(--jb-danger);
+}
+
+/* Changes list: indent guides, counts, line stats and row actions */
+.dl-indent {
+  display: flex;
+  align-self: stretch;
+  flex-shrink: 0;
+  /* The row's gap would widen every level */
+  margin-right: -6px;
+}
+
+.dl-indent-guide {
+  width: 14px;
+  margin-left: 6px;
+  border-left: 1px solid var(--jb-border-subtle);
+}
+
+.dl-indent-guide:first-child {
+  margin-left: 12px;
+}
+
+.dl-tree-row:hover .dl-indent-guide {
+  border-left-color: var(--jb-border);
+}
+
+.dl-folder-icon {
+  color: var(--jb-text-dim);
+}
+
+.dl-file-icon.kind-doc {
+  color: #6aa6ff;
+}
+
+.dl-file-icon.kind-sheet {
+  color: var(--jb-status-added);
+}
+
+.dl-file-icon.kind-json,
+.dl-file-icon.kind-build {
+  color: var(--jb-amber);
+}
+
+.dl-file-icon.kind-image {
+  color: var(--jb-status-renamed);
+}
+
+.dl-file-icon.kind-config,
+.dl-file-icon.kind-code {
+  color: var(--jb-text-muted);
+}
+
+.dl-group-count {
+  flex-shrink: 0;
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--jb-control-bg);
+  color: var(--jb-text);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+}
+
+.dl-included-count {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--jb-text-dim);
+}
+
+.dl-included-count b {
+  color: var(--jb-accent);
+  font-weight: 600;
+}
+
+.dl-row-count {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: var(--jb-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.dl-line-stats {
+  display: inline-flex;
+  gap: 5px;
+  flex-shrink: 0;
+  font-family: var(--jb-font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.dl-line-stats .add {
+  color: var(--jb-status-added);
+}
+
+.dl-line-stats .del {
+  color: var(--jb-status-deleted);
+}
+
+.dl-row-actions {
+  display: none;
+  gap: 1px;
+  flex-shrink: 0;
+}
+
+.dl-tree-row:hover .dl-row-actions,
+.dl-tree-row.menu-open .dl-row-actions {
+  display: inline-flex;
+}
+
+.dl-row-actions .dl-row-menu-btn {
+  display: inline-flex;
+}
+
+.dl-tree-row:hover .dl-line-stats,
+.dl-tree-row.menu-open .dl-line-stats {
+  display: none;
+}
+
+.dl-tree-row.selected .dl-line-stats span,
+.dl-tree-row.selected .dl-included-count,
+.dl-tree-row.selected .dl-row-count {
+  color: #ffffff;
 }
 
 /* Commit Box */
@@ -766,6 +891,36 @@ textarea {
   font-size: 12.5px;
   line-height: 1.45;
   outline: none;
+}
+
+/* Once dragged, the box has a set height and the message field takes all of it */
+.dl-commit-box.sized {
+  min-height: 0;
+}
+
+.dl-commit-box.sized .dl-commit-textarea {
+  flex: 1 1 auto;
+  min-height: 40px;
+  max-height: none;
+  resize: none;
+}
+
+/* The bar above the commit box: a small handle shows it can be dragged */
+.dl-sidebar > .dl-splitter.horizontal {
+  flex-basis: 8px;
+  margin: -4px 0;
+}
+
+.dl-sidebar > .dl-splitter.horizontal::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 3px;
+  width: 32px;
+  height: 2px;
+  margin-left: -16px;
+  border-radius: 1px;
+  background: var(--jb-border-strong);
 }
 
 .dl-commit-textarea::placeholder {
@@ -3249,4 +3404,29 @@ body.dl-resizing-xy,
 body.dl-resizing-xy * {
   cursor: nwse-resize !important;
   user-select: none !important;
+}
+
+/* Tooltip that shows soon after the pointer rests on an element with a title */
+.dl-fast-tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 300px;
+  padding: 4px 8px;
+  border: 1px solid var(--jb-border-strong);
+  border-radius: 5px;
+  background: var(--jb-elevated);
+  color: var(--jb-text);
+  font-size: 11.5px;
+  line-height: 1.4;
+  white-space: pre-line;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.08s ease;
+}
+
+.dl-fast-tooltip.show {
+  opacity: 1;
+  visibility: visible;
 }

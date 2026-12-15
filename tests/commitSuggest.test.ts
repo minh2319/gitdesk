@@ -5,7 +5,9 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  buildHeuristicCandidates,
   buildHeuristicCommitMessage,
+  pickHeuristicCommitMessage,
   sanitizeCommitSuggestion,
   suggestCommitMessage,
 } from '../src/extension/git/commitSuggest';
@@ -179,5 +181,81 @@ describe('suggestCommitMessage integration', () => {
     expect(warnSpy).toHaveBeenCalledTimes(1);
     expect(fallback.source).toBe('heuristic');
     expect(fallback.message).toContain('app.ts');
+  });
+
+  it('leaves unversioned files out while tracked files changed', async () => {
+    const dir = await initTempRepo();
+    await fs.writeFile(path.join(dir, 'README.md'), '# Repo\n\n## Usage\nRun it.\n', 'utf8');
+    await fs.mkdir(path.join(dir, 'build'));
+    for (let i = 0; i < 20; i++) {
+      await fs.writeFile(path.join(dir, 'build', `out-${i}.log`), 'error: retry\n', 'utf8');
+    }
+    const res = await suggestCommitMessage(dir);
+    expect(res.fileCount).toBe(1);
+    expect(res.message).toMatch(/^docs:/);
+    expect(res.message).not.toContain('build/');
+  });
+
+  it('gives a different message each time it is asked again, then comes round', async () => {
+    const dir = await initTempRepo();
+    await fs.mkdir(path.join(dir, 'Docs/Task'), { recursive: true });
+    for (const name of ['A.md', 'B.md', 'C.md']) {
+      await fs.writeFile(path.join(dir, 'Docs/Task', name), `# ${name}\n`, 'utf8');
+    }
+    await execFileAsync('git', ['add', '.'], { cwd: dir });
+    await execFileAsync('git', ['commit', '-m', 'docs: add task docs'], { cwd: dir });
+    for (const name of ['A.md', 'B.md', 'C.md']) {
+      await fs.appendFile(path.join(dir, 'Docs/Task', name), '\n## Error handling\nRetry on timeout.\n', 'utf8');
+    }
+    await fs.writeFile(path.join(dir, 'README.md'), '# Repo\n\nMore.\n', 'utf8');
+    await fs.writeFile(path.join(dir, 'config.ini'), 'a=1\n', 'utf8');
+    await execFileAsync('git', ['add', 'config.ini'], { cwd: dir });
+    await execFileAsync('git', ['commit', '-m', 'chore: add config'], { cwd: dir });
+    await fs.writeFile(path.join(dir, 'config.ini'), 'a=2\n', 'utf8');
+
+    const seen: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const res = await suggestCommitMessage(dir, undefined, { variant: seen.length, avoid: [...seen] });
+      expect(seen).not.toContain(res.message);
+      // Words like "error" or "retry" in docs do not make it a fix
+      expect(res.message.startsWith('fix')).toBe(false);
+      seen.push(res.message);
+    }
+    expect(seen[0]).toMatch(/^docs/);
+
+    // An AI answer equal to one already shown is not used again
+    const ai = await suggestCommitMessage(dir, async () => seen[0], { variant: 3, avoid: [seen[0]] });
+    expect(ai.source).toBe('heuristic');
+    expect(ai.message).not.toBe(seen[0]);
+  });
+});
+
+describe('heuristic candidates', () => {
+  const snapshot = {
+    scope: 'workingTree' as const,
+    branchName: 'main',
+    recentMessages: [],
+    files: [
+      { path: 'client/config.ini', status: 'modified' as const, additions: 2, deletions: 2 },
+      { path: 'Docs/Task/TEST/HUONG_DAN_TEST.md', status: 'modified' as const, additions: 48, deletions: 6 },
+      { path: 'Docs/Task/KE_HOACH.md', status: 'modified' as const, additions: 21, deletions: 4 },
+      { path: 'Docs/Task/Product Development.csv', status: 'modified' as const, additions: 3, deletions: 3 },
+      { path: 'CLAUDE.md', status: 'modified' as const, additions: 14, deletions: 0 },
+      { path: 'Makefile', status: 'modified' as const, additions: 1, deletions: 1 },
+    ],
+    patch: '+++ b/Docs/Task/KE_HOACH.md\n+error handling and retry\n',
+  };
+
+  it('names the areas instead of "update N files" and keeps docs-only changes out of fix', () => {
+    const subject = buildHeuristicCommitMessage(snapshot).split('\n')[0];
+    expect(subject).toBe('docs: update Docs/Task, CLAUDE.md, client and 1 more');
+  });
+
+  it('offers several distinct messages and cycles once all were used', () => {
+    const all = buildHeuristicCandidates(snapshot);
+    expect(all.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(all).size).toBe(all.length);
+    expect(pickHeuristicCommitMessage(snapshot, 1, [all[0]])).toBe(all[1]);
+    expect(pickHeuristicCommitMessage(snapshot, all.length, all)).toBe(all[0]);
   });
 });

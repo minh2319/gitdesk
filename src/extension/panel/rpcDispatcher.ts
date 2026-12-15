@@ -1,5 +1,6 @@
 import type {
   Changelist,
+  CommitDiffTarget,
   Preferences,
   RepoInfo,
   RpcRequestEnvelope,
@@ -12,6 +13,7 @@ import {
   checkoutCommit,
   createBranchAtCommit,
   getCommitDetail,
+  getCommitRange,
   getGitLog,
   loadCommitFileDiff,
   loadCompareWithBranchDiff,
@@ -83,10 +85,15 @@ import { getRepoStatus, loadFileDiff, loadMergeConflict } from '../git/gitStatus
 export interface RpcHostAdapters {
   listRepos: () => Promise<RepoInfo[]>;
   openInEditor: (repoRoot: string, relPath: string, line: number) => Promise<void>;
-  openFileDiff: (repoRoot: string, relPath: string) => Promise<void>;
+  openFileDiff: (repoRoot: string, relPath: string, preserveFocus?: boolean) => Promise<void>;
   openGitLogPanel: (repoRoot: string, pathFilter?: string) => Promise<void>;
   openStashPanel: (repoRoot: string) => Promise<void>;
   openRecoveryPanel: (repoRoot: string) => Promise<void>;
+  /** Only where a separate editor tab can be opened */
+  /** Says whether the tab went into a window of its own */
+  openCommitDiffTab?: (target: CommitDiffTarget, newWindow: boolean) => Promise<{ newWindow: boolean }>;
+  followCommitDiff?: (target: CommitDiffTarget) => void;
+  setDiffFollowing?: (following: boolean) => void;
   loadPreferences: () => Preferences;
   loadChangelists: (repoRoot: string) => Changelist[];
   saveChangelists: (repoRoot: string, changelists: Changelist[]) => Promise<void>;
@@ -243,6 +250,8 @@ async function handleRequest(request: WebviewRequest, adapters: RpcHostAdapters)
       return null;
     case 'getGitLog':
       return getGitLog(request.repoRoot, request.query);
+    case 'getCommitRange':
+      return getCommitRange(request.repoRoot, request.from, request.to);
     case 'getCommitDetail':
       return getCommitDetail(request.repoRoot, request.hash);
     case 'loadCommitFileDiff':
@@ -324,6 +333,17 @@ async function handleRequest(request: WebviewRequest, adapters: RpcHostAdapters)
     case 'openGitLogPanel':
       await adapters.openGitLogPanel(request.repoRoot, request.pathFilter);
       return null;
+    case 'openCommitDiffTab':
+      if (!adapters.openCommitDiffTab) {
+        throw new Error('A diff can only be opened in its own tab from the GitDesk panel.');
+      }
+      return adapters.openCommitDiffTab(request.target, request.newWindow === true);
+    case 'followCommitDiff':
+      adapters.followCommitDiff?.(request.target);
+      return null;
+    case 'setDiffFollowing':
+      adapters.setDiffFollowing?.(request.following);
+      return null;
     case 'openStashPanel':
       await adapters.openStashPanel(request.repoRoot);
       return null;
@@ -344,7 +364,7 @@ async function handleRequest(request: WebviewRequest, adapters: RpcHostAdapters)
       await adapters.openInEditor(request.repoRoot, request.path, request.line);
       return null;
     case 'openFileDiff':
-      await adapters.openFileDiff(request.repoRoot, request.path);
+      await adapters.openFileDiff(request.repoRoot, request.path, request.preserveFocus);
       return null;
     case 'revealInOS':
       await adapters.revealInOS(request.repoRoot, request.path);

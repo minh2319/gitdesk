@@ -4,6 +4,7 @@ import type { CommitFileChange, SnapshotEntry } from '../../../shared/protocol';
 import { useActionStore } from '../../store/actionStore';
 import { useRepoStore } from '../../store/repoStore';
 import { SideBySideDiff } from '../diff/SideBySideDiff';
+import { paneStyle, Splitter, usePaneSize } from '../Splitter';
 
 const EFFECT: Partial<Record<CommitFileChange['status'], { letter: string; label: string }>> = {
   added: { letter: 'D', label: 'Did not exist then. Restoring removes it.' },
@@ -74,6 +75,8 @@ export function RecoveryWorkspace() {
   const diffDoc = useActionStore((s) => s.snapshotDiff);
   const busy = useActionStore((s) => s.busy);
   const codeFontSize = useRepoStore((s) => s.codeFontSize);
+  const listPane = usePaneSize('recovery.list');
+  const filesPane = usePaneSize('recovery.files');
   const { createRecoveryPoint, restore, selectSnapshotFile } = useActionStore.getState();
 
   const [label, setLabel] = useState('');
@@ -99,7 +102,7 @@ export function RecoveryWorkspace() {
       className="dl-stash-workspace"
       style={{ '--jb-code-font-size': `${codeFontSize}px` } as CSSProperties}
     >
-      <aside className="dl-stash-list-col">
+      <aside className="dl-stash-list-col" style={paneStyle(listPane.size, 'width', 320)}>
         <div className="dl-stash-create-box">
           <span style={{ fontSize: 12, fontWeight: 600 }}>Recovery</span>
           <span style={{ fontSize: 11.5, color: 'var(--jb-text-muted)', lineHeight: 1.45 }}>
@@ -129,6 +132,8 @@ export function RecoveryWorkspace() {
         </div>
       </aside>
 
+      <Splitter pane={listPane} orientation="vertical" min={200} reserve={320} label="List width" />
+
       <div className="dl-stash-detail-col">
         {files.length === 0 ? (
           <div className="dl-center-state">
@@ -146,7 +151,7 @@ export function RecoveryWorkspace() {
           </div>
         ) : (
           <>
-            <div className="dl-stash-files-panel">
+            <div className="dl-stash-files-panel" style={paneStyle(filesPane.size, 'height', 180)}>
               <div className="dl-inspector-files-head">
                 <span>Different now ({files.length})</span>
               </div>
@@ -182,7 +187,11 @@ export function RecoveryWorkspace() {
                 })}
               </div>
             </div>
-            <div className="dl-stash-diff-panel">
+            <Splitter pane={filesPane} orientation="horizontal" min={70} reserve={180} label="File list height" />
+            <div
+              className="dl-stash-diff-panel"
+              style={filesPane.size !== undefined ? { flex: '1 1 0' } : undefined}
+            >
               {!diffDoc ? null : diffDoc.kind === 'binary' ? (
                 <div className="dl-center-state">
                   <FileArchive size={28} style={{ color: 'var(--jb-text-dim)' }} />

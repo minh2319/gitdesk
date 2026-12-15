@@ -150,6 +150,7 @@ describe('repoStore navigation & startup focusFile race', () => {
       createBranchAtCommit: vi.fn(async () => {}),
       openGitLogPanel: vi.fn(async () => {}),
       openStashPanel: vi.fn(async () => {}),
+      openCommitDiffTab: vi.fn(async () => ({ newWindow: false })),
       openInEditor: vi.fn(async () => {}),
       openFileDiff: vi.fn(async () => {}),
       revealSidebar: vi.fn(async () => {}),
@@ -259,6 +260,7 @@ describe('repoStore navigation & startup focusFile race', () => {
       createBranchAtCommit: vi.fn(async () => {}),
       openGitLogPanel: vi.fn(async () => {}),
       openStashPanel: vi.fn(async () => {}),
+      openCommitDiffTab: vi.fn(async () => ({ newWindow: false })),
       openInEditor: vi.fn(async () => {}),
       openFileDiff: vi.fn(async () => {}),
       revealSidebar: vi.fn(async () => {}),
@@ -366,6 +368,7 @@ describe('repoStore navigation & startup focusFile race', () => {
       createBranchAtCommit: vi.fn(async () => {}),
       openGitLogPanel: vi.fn(async () => {}),
       openStashPanel: vi.fn(async () => {}),
+      openCommitDiffTab: vi.fn(async () => ({ newWindow: false })),
       openInEditor: vi.fn(async () => {}),
       openFileDiff: vi.fn(async () => {}),
       revealSidebar: vi.fn(async () => {}),
@@ -474,6 +477,7 @@ describe('repoStore navigation & startup focusFile race', () => {
       createBranchAtCommit: vi.fn(async () => {}),
       openGitLogPanel: vi.fn(async () => {}),
       openStashPanel: vi.fn(async () => {}),
+      openCommitDiffTab: vi.fn(async () => ({ newWindow: false })),
       openInEditor: vi.fn(async () => {}),
       openFileDiff: vi.fn(async () => {}),
       revealSidebar: vi.fn(async () => {}),
@@ -671,6 +675,7 @@ describe('repoStore navigation & startup focusFile race', () => {
       createBranchAtCommit: vi.fn(async () => {}),
       openGitLogPanel: vi.fn(async () => {}),
       openStashPanel: vi.fn(async () => {}),
+      openCommitDiffTab: vi.fn(async () => ({ newWindow: false })),
       openInEditor: vi.fn(async () => {}),
       openFileDiff: openFileDiffMock,
       revealSidebar: vi.fn(async () => {}),
@@ -687,7 +692,11 @@ describe('repoStore navigation & startup focusFile race', () => {
 
     await useRepoStore.getState().requestSelectFile('two.ts');
     expect(useRepoStore.getState().selectedPath).toBe('two.ts');
-    expect(openFileDiffMock).toHaveBeenCalledWith('/repo', 'two.ts');
+    expect(openFileDiffMock).toHaveBeenCalledWith('/repo', 'two.ts', false);
     expect(loadFileDiffMock).not.toHaveBeenCalled();
+
+    // Arrow keys in the file list keep the keyboard in the sidebar
+    await useRepoStore.getState().requestSelectFile('one.ts', true);
+    expect(openFileDiffMock).toHaveBeenLastCalledWith('/repo', 'one.ts', true);
   });
 });

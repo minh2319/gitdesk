@@ -18,6 +18,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import type { DisplayStatus, GitStashEntry } from '../../../shared/protocol';
 import { useRepoStore } from '../../store/repoStore';
 import { SideBySideDiff } from '../diff/SideBySideDiff';
+import { paneStyle, Splitter, usePaneSize } from '../Splitter';
 
 const STATUS_LETTER: Record<DisplayStatus, string> = {
   modified: 'M',
@@ -38,6 +39,8 @@ export function StashWorkspace() {
   const stashDiffLoading = useRepoStore((s) => s.stashDiffLoading);
   const stashBusy = useRepoStore((s) => s.stashBusy);
   const codeFontSize = useRepoStore((s) => s.codeFontSize);
+  const listPane = usePaneSize('stash.list');
+  const filesPane = usePaneSize('stash.files');
 
   const loadStashes = useRepoStore((s) => s.loadStashes);
   const createStash = useRepoStore((s) => s.createStash);
@@ -86,7 +89,7 @@ export function StashWorkspace() {
       style={{ '--jb-code-font-size': `${codeFontSize}px` } as CSSProperties}
     >
       {/* Left: New Stash composer + Stash list */}
-      <aside className="dl-stash-list-col">
+      <aside className="dl-stash-list-col" style={paneStyle(listPane.size, 'width', 320)}>
         <div className="dl-stash-create-box">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--jb-text)' }}>
@@ -225,6 +228,8 @@ export function StashWorkspace() {
       </aside>
 
       {/* Right: Files inside selected stash + Side-by-Side Diff */}
+      <Splitter pane={listPane} orientation="vertical" min={200} reserve={320} label="List width" />
+
       <div className="dl-stash-detail-col">
         {!selectedEntry ? (
           <div className="dl-center-state">
@@ -234,7 +239,7 @@ export function StashWorkspace() {
           </div>
         ) : (
           <>
-            <div className="dl-stash-files-panel">
+            <div className="dl-stash-files-panel" style={paneStyle(filesPane.size, 'height', 180)}>
               <div className="dl-inspector-files-head">
                 <span>
                   {selectedEntry.ref}: {selectedEntry.message} ({stashFiles.length}{' '}
@@ -266,7 +271,11 @@ export function StashWorkspace() {
               </div>
             </div>
 
-            <div className="dl-stash-diff-panel">
+            <Splitter pane={filesPane} orientation="horizontal" min={70} reserve={180} label="File list height" />
+            <div
+              className="dl-stash-diff-panel"
+              style={filesPane.size !== undefined ? { flex: '1 1 0' } : undefined}
+            >
               {selectedStashFile && (
                 <div className="dl-log-diff-bar">
                   <div className="dl-diff-path-group">

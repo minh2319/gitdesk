@@ -1,5 +1,11 @@
 import { dispatchRpcRequest, type RpcHostAdapters } from '../../src/extension/panel/rpcDispatcher';
-import type { Changelist, HostEventEnvelope, Preferences, RpcRequestEnvelope } from '../../src/shared/protocol';
+import type {
+  Changelist,
+  HostEventEnvelope,
+  Preferences,
+  RpcRequestEnvelope,
+  WebviewRequest,
+} from '../../src/shared/protocol';
 import { createVsCodeBridge } from '../../src/webview/bridge/vscodeBridge';
 import { resetRepoStoreForTest, setBridgeForTest, useRepoStore } from '../../src/webview/store/repoStore';
 
@@ -11,6 +17,8 @@ let changelists: Record<string, Changelist[]> = {};
 let active = false;
 let closing = false;
 const inFlightRpcs = new Set<Promise<unknown>>();
+/** Every request the store sent to the host, oldest first */
+export const sentRequests: WebviewRequest[] = [];
 
 /** Starts with no stored changelists and returns them by repository. */
 export function useSavedChangelists(): Record<string, Changelist[]> {
@@ -38,6 +46,7 @@ function installFakeWebviewHost(): void {
     acquireVsCodeApi: () => ({
       postMessage: (message: RpcRequestEnvelope | { type: string }) => {
         if ('request' in message && !closing) {
+          sentRequests.push(message.request);
           const adapters = {
             listRepos: async () => repoRoots.map((r) => ({ repoRoot: r, repoName: r })),
             loadPreferences: () => ({ ...preferences }),
@@ -87,6 +96,7 @@ export async function openRealStore(...repos: string[]): Promise<void> {
   installFakeWebviewHost();
   listeners = [];
   repoRoots = repos;
+  sentRequests.length = 0;
   resetRepoStoreForTest();
   setBridgeForTest(createVsCodeBridge());
   await useRepoStore.getState().init();

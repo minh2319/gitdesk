@@ -7,6 +7,14 @@ const VALID: { [K in keyof Required<Preferences>]: (value: unknown) => boolean }
   whitespaceMode: (v) => v === 'none' || v === 'trim' || v === 'all',
   flatMode: (v) => typeof v === 'boolean',
   collapseUnchanged: (v) => typeof v === 'boolean',
+  logDiffPlacement: (v) => v === 'bottom' || v === 'right',
+  logHiddenColumns: (v) =>
+    Array.isArray(v) && v.every((c) => c === 'author' || c === 'date' || c === 'hash'),
+  paneSizes: (v) =>
+    typeof v === 'object' &&
+    v !== null &&
+    !Array.isArray(v) &&
+    Object.values(v).every((size) => typeof size === 'number' && Number.isFinite(size) && size >= 0),
 };
 const KEYS = Object.keys(VALID) as Array<keyof Preferences>;
 

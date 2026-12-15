@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import * as vscode from 'vscode';
-import type { Changelist, Preferences, RepoInfo } from '../../shared/protocol';
+import type { Changelist, CommitDiffTarget, Preferences, RepoInfo } from '../../shared/protocol';
 import { findNestedRepos, findRepoRoot, resolveSafeRepoPath } from '../git/gitRunner';
 import type { RpcHostAdapters } from './rpcDispatcher';
 
@@ -65,10 +65,13 @@ export function buildWebviewHtml(
 
 export function createHostAdapters(options: {
   onRepoDiscovered?: (repoRoot: string) => void;
-  onOpenFileDiff: (repoRoot: string, relPath: string) => Promise<void>;
+  onOpenFileDiff: (repoRoot: string, relPath: string, preserveFocus?: boolean) => Promise<void>;
   onOpenGitLogPanel: (repoRoot: string, pathFilter?: string) => Promise<void>;
   onOpenStashPanel: (repoRoot: string) => Promise<void>;
   onOpenRecoveryPanel: (repoRoot: string) => Promise<void>;
+  onOpenCommitDiffTab?: (target: CommitDiffTarget, newWindow: boolean) => Promise<{ newWindow: boolean }>;
+  onFollowCommitDiff?: (target: CommitDiffTarget) => void;
+  onSetDiffFollowing?: (following: boolean) => void;
   onRevealSidebar: () => Promise<void>;
 }): RpcHostAdapters {
   return {
@@ -118,6 +121,9 @@ export function createHostAdapters(options: {
     openGitLogPanel: options.onOpenGitLogPanel,
     openStashPanel: options.onOpenStashPanel,
     openRecoveryPanel: options.onOpenRecoveryPanel,
+    openCommitDiffTab: options.onOpenCommitDiffTab,
+    followCommitDiff: options.onFollowCommitDiff,
+    setDiffFollowing: options.onSetDiffFollowing,
     loadPreferences: () => preferenceStorage?.get<Preferences>(PREFERENCES_KEY) ?? {},
     loadChangelists: (repoRoot) =>
       preferenceStorage?.get<Changelist[]>(changelistKey(repoRoot)) ?? [],

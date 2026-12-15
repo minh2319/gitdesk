@@ -6,6 +6,8 @@ import type {
   BlameLineInfo,
   BranchListItem,
   CommitDetail,
+  CommitDiffTarget,
+  LogColumn,
   CommitFileChange,
   DiffDocument,
   DiscardTarget,
@@ -93,6 +95,18 @@ interface RepoStoreState {
   expandedFoldIds: string[];
   codeFontSize: number;
   themePreference: ThemePreference;
+  /** Pixel sizes of the panes the user dragged; a pane missing here keeps its default size */
+  paneSizes: Record<string, number>;
+  /** The commit diff fills the Git Log, without the commit list and details */
+  logDiffMaximized: boolean;
+  /** This tab shows a single commit diff opened from another tab; the commit list is not loaded */
+  pinnedCommitDiff: boolean;
+  logDiffPlacement: 'bottom' | 'right';
+  logHiddenColumns: LogColumn[];
+  /** The older of two compared commits; the selected commit is the newer one */
+  compareFromHash: string | null;
+  /** A separate diff tab shows the file selected in the Git Log of the main panel */
+  followingGitLog: boolean;
   compareBranch: string | null;
   annotateEnabled: boolean;
   blameLines: BlameLineInfo[];
@@ -130,7 +144,8 @@ interface RepoStoreState {
   init: () => Promise<void>;
   selectRepo: (repoRoot: string) => Promise<void>;
   refreshStatus: (preserveSelection?: boolean, background?: boolean) => Promise<void>;
-  requestSelectFile: (relPath: string) => Promise<void>;
+  /** With `preserveFocus`, the sidebar keeps the keyboard while the diff opens */
+  requestSelectFile: (relPath: string, preserveFocus?: boolean) => Promise<void>;
   confirmSwitchFile: (action: 'save' | 'discard' | 'cancel') => Promise<void>;
   updateDraftContent: (nextRight: string) => void;
   markDraftDirty: () => void;
@@ -166,6 +181,19 @@ interface RepoStoreState {
   adjustCodeFontSize: (delta: number) => void;
   setSurface: (surface: WebviewSurface) => void;
   setActiveTab: (tab: MainWorkspaceTab, pathFilter?: string) => void;
+  /** Without a size the pane goes back to its default size */
+  setPaneSize: (pane: string, size?: number) => void;
+  setLogDiffMaximized: (maximized: boolean) => void;
+  /** Opens the commit diff shown now in an editor tab of its own */
+  /** With `newWindow`, also moves that tab into a window of its own where the editor allows it */
+  openCommitDiffTab: (newWindow?: boolean) => Promise<void>;
+  setLogDiffPlacement: (placement: 'bottom' | 'right') => void;
+  setFollowingGitLog: (following: boolean) => void;
+  toggleLogColumn: (column: LogColumn) => void;
+  /** Compares the selected commit with another one, as if the commits between them were one */
+  compareWithSelectedCommit: (hash: string) => Promise<void>;
+  /** Shows the diff of the previous or next file of the commit */
+  stepCommitFile: (delta: 1 | -1) => Promise<void>;
   openGitLogPanel: (pathFilter?: string) => Promise<void>;
   openStashPanel: () => Promise<void>;
   openRecoveryPanel: () => Promise<void>;
@@ -313,6 +341,7 @@ let initializingRepos = false;
 let pendingFocusDuringInit: { repoRoot: string; path: string } | null = null;
 let pendingTabDuringInit: { tab: MainWorkspaceTab; repoRoot?: string; pathFilter?: string } | null =
   null;
+let pendingCommitDiffDuringInit: CommitDiffTarget | null = null;
 let refreshInFlight = false;
 let refreshQueued: { preserveSelection: boolean; background: boolean } | null = null;
 
@@ -370,6 +399,7 @@ export function resetRepoStoreForTest(): void {
   initializingRepos = false;
   pendingFocusDuringInit = null;
   pendingTabDuringInit = null;
+  pendingCommitDiffDuringInit = null;
   refreshInFlight = false;
   refreshQueued = null;
   openCleanPath = null;
@@ -415,6 +445,13 @@ export function resetRepoStoreForTest(): void {
     expandedFoldIds: [],
     codeFontSize: 13,
     themePreference: 'auto',
+    paneSizes: {},
+    logDiffMaximized: false,
+    pinnedCommitDiff: false,
+    logDiffPlacement: 'bottom',
+    logHiddenColumns: [],
+    followingGitLog: true,
+    compareFromHash: null,
     compareBranch: null,
     annotateEnabled: false,
     blameLines: [],
@@ -653,6 +690,69 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
     return true;
   }
 
+  /** Shows what changed from one commit to another as if it were the detail of one commit */
+  async function loadCommitRange(from: string, to: string): Promise<void> {
+    const repoRoot = get().activeRepoRoot;
+    if (!repoRoot) {
+      return;
+    }
+    set({
+      selectedCommitHash: to,
+      compareFromHash: from,
+      commitDetailLoading: true,
+      ...NO_COMMIT_DIFF,
+    });
+    const isStale = () =>
+      get().activeRepoRoot !== repoRoot ||
+      get().selectedCommitHash !== to ||
+      get().compareFromHash !== from;
+    try {
+      const detail = await getBridge().request<CommitDetail>({ type: 'getCommitRange', repoRoot, from, to });
+      if (!isStale()) {
+        set({ commitDetail: detail, commitDetailLoading: false });
+      }
+    } catch (err) {
+      if (!isStale()) {
+        const formatted = formatError(err);
+        set({
+          compareFromHash: null,
+          commitDetailLoading: false,
+          toast: makeToast('error', `Could not compare the commits: ${formatted.text}`, formatted.detail),
+        });
+      }
+    }
+  }
+
+  /** Fills this tab with one file of one commit, as asked by the tab it was opened from */
+  async function showPinnedCommitDiff(target: CommitDiffTarget): Promise<void> {
+    if (get().compareDirty || get().hasUnsavedChanges) {
+      return;
+    }
+    set({ pinnedCommitDiff: true, logDiffMaximized: true });
+    if (get().activeRepoRoot !== target.repoRoot) {
+      await get().selectRepo(target.repoRoot);
+    }
+    set({ activeTab: 'log' });
+    const shown = get().commitDetail;
+    const sameCommit =
+      shown?.hash === target.hash &&
+      (shown.rangeFrom ?? null) === (target.from ?? null) &&
+      get().compareFromHash === (target.from ?? null);
+    if (sameCommit) {
+      // Only the file changed: the commit and its file list stay
+    } else if (target.from) {
+      await loadCommitRange(target.from, target.hash);
+    } else {
+      await get().selectCommit(target.hash);
+    }
+    const file = get().commitDetail?.files.find((f) => f.path === target.path);
+    if (file) {
+      await get().selectCommitFile(file, target.mode);
+    } else if (get().commitDetail) {
+      set({ toast: makeToast('error', `${target.path} is not among the files of ${target.hash.slice(0, 7)}.`) });
+    }
+  }
+
   /** Stages or unstages part of the open diff, which must still match what is on disk. */
   async function changeIndex(
     run: (repoRoot: string, doc: DiffDocument, expected?: HunkBaseline) => Promise<unknown>,
@@ -765,6 +865,13 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
     expandedFoldIds: [],
     codeFontSize: 13,
     themePreference: 'auto',
+    paneSizes: {},
+    logDiffMaximized: false,
+    pinnedCommitDiff: false,
+    logDiffPlacement: 'bottom',
+    logHiddenColumns: [],
+    followingGitLog: true,
+    compareFromHash: null,
     compareBranch: null,
     annotateEnabled: false,
     blameLines: [],
@@ -841,6 +948,20 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
               }
               get().setActiveTab(evt.tab, evt.pathFilter);
             })();
+          } else if (evt.event === 'openCommitDiff') {
+            if (initializingRepos) {
+              pendingCommitDiffDuringInit = evt.target;
+              return;
+            }
+            void showPinnedCommitDiff(evt.target);
+          } else if (evt.event === 'followCommitDiff') {
+            if (initializingRepos) {
+              pendingCommitDiffDuringInit = evt.target;
+              return;
+            }
+            if (get().pinnedCommitDiff && get().followingGitLog) {
+              void showPinnedCommitDiff(evt.target);
+            }
           } else if (evt.event === 'refreshRequested') {
             void get().refreshStatus(true, true);
             if (evt.filesOnly) {
@@ -870,8 +991,10 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         preferencesLoaded = true;
         const focusTarget = pendingFocusDuringInit;
         const tabTarget = pendingTabDuringInit;
+        const commitDiffTarget = pendingCommitDiffDuringInit;
         pendingFocusDuringInit = null;
         pendingTabDuringInit = null;
+        pendingCommitDiffDuringInit = null;
         initializingRepos = false;
 
         if (focusTarget) {
@@ -896,6 +1019,11 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
           return;
         }
         set({ repos, loadingRepos: false });
+        if (commitDiffTarget && repos.some((r) => r.repoRoot === commitDiffTarget.repoRoot)) {
+          set({ repos, loadingRepos: false });
+          await showPinnedCommitDiff(commitDiffTarget);
+          return;
+        }
         const initialRepo =
           (tabTarget?.repoRoot
             ? repos.find((r) => r.repoRoot === tabTarget.repoRoot)?.repoRoot
@@ -935,6 +1063,7 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         logCommits: [],
         logHasMore: false,
         selectedCommitHash: null,
+        compareFromHash: null,
         commitDetail: null,
         ...NO_COMMIT_DIFF,
         stashes: [],
@@ -1016,12 +1145,12 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
       }
     },
 
-    requestSelectFile: async (relPath) => {
+    requestSelectFile: async (relPath, preserveFocus = false) => {
       const state = get();
       if (state.surface === 'sidebar') {
         set({ selectedPath: relPath });
         if (state.activeRepoRoot) {
-          await getBridge().openFileDiff(state.activeRepoRoot, relPath);
+          await getBridge().openFileDiff(state.activeRepoRoot, relPath, preserveFocus);
         }
         return;
       }
@@ -1569,7 +1698,102 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
 
     setSurface: (surface) => set({ surface }),
 
+    setPaneSize: (pane, size) => {
+      const { [pane]: _previous, ...others } = get().paneSizes;
+      set({ paneSizes: size === undefined ? others : { ...others, [pane]: Math.round(size) } });
+    },
+
+    setLogDiffMaximized: (maximized) => {
+      const wasPinned = get().pinnedCommitDiff;
+      set({ logDiffMaximized: maximized, ...(maximized ? {} : { pinnedCommitDiff: false }) });
+      if (!maximized && wasPinned && get().activeTab === 'log') {
+        void get().loadGitLog(true);
+        if (get().branches.length === 0) {
+          void get().loadBranches();
+        }
+      }
+    },
+
+    openCommitDiffTab: async (newWindow = false) => {
+      const { activeRepoRoot, commitDetail, selectedCommitFile, commitDiffMode } = get();
+      if (!activeRepoRoot || !commitDetail || !selectedCommitFile) {
+        return;
+      }
+      try {
+        const opened = await getBridge().openCommitDiffTab(
+          {
+            repoRoot: activeRepoRoot,
+            hash: commitDetail.hash,
+            ...(commitDetail.rangeFrom ? { from: commitDetail.rangeFrom } : {}),
+            path: selectedCommitFile.path,
+            mode: commitDiffMode,
+          },
+          newWindow,
+        );
+        if (newWindow && !opened?.newWindow) {
+          set({
+            toast: makeToast(
+              'info',
+              'This editor cannot move a tab into a window of its own, so the diff opened in a new tab.',
+            ),
+          });
+        }
+      } catch (err) {
+        const formatted = formatError(err);
+        set({ toast: makeToast('error', `Could not open the diff in a new tab: ${formatted.text}`, formatted.detail) });
+      }
+    },
+
+    setLogDiffPlacement: (logDiffPlacement) => set({ logDiffPlacement }),
+
+    setFollowingGitLog: (followingGitLog) => {
+      set({ followingGitLog });
+      void getBridge()
+        .request({ type: 'setDiffFollowing', following: followingGitLog })
+        .catch(() => undefined);
+    },
+
+    toggleLogColumn: (column) => {
+      const hidden = get().logHiddenColumns;
+      set({
+        logHiddenColumns: hidden.includes(column)
+          ? hidden.filter((c) => c !== column)
+          : [...hidden, column],
+      });
+    },
+
+    compareWithSelectedCommit: async (hash) => {
+      const current = get().selectedCommitHash;
+      if (!current || current === hash) {
+        return;
+      }
+      if (askBeforeLeavingDraft(hash.slice(0, 7), () => get().compareWithSelectedCommit(hash))) {
+        return;
+      }
+      // The commit lower in the list is the older one, so the diff reads from old to new
+      const { logCommits } = get();
+      const currentIndex = logCommits.findIndex((c) => c.hash === current);
+      const otherIndex = logCommits.findIndex((c) => c.hash === hash);
+      const currentIsOlder = currentIndex >= 0 && otherIndex >= 0 && currentIndex > otherIndex;
+      await loadCommitRange(currentIsOlder ? current : hash, currentIsOlder ? hash : current);
+    },
+
+    stepCommitFile: async (delta) => {
+      const { commitDetail, selectedCommitFile, commitDiffMode } = get();
+      if (!commitDetail || commitDetail.files.length === 0) {
+        return;
+      }
+      const index = commitDetail.files.findIndex((f) => f.path === selectedCommitFile?.path);
+      const next = commitDetail.files[index < 0 ? 0 : index + delta];
+      if (next) {
+        await get().selectCommitFile(next, commitDiffMode);
+      }
+    },
+
     setActiveTab: (activeTab, pathFilter) => {
+      if (get().pinnedCommitDiff) {
+        set({ pinnedCommitDiff: false, logDiffMaximized: false });
+      }
       if (activeTab === 'log' && pathFilter !== undefined) {
         set((state) => ({
           activeTab,
@@ -1632,7 +1856,8 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
 
     loadGitLog: async (reset = true, keepPages = false) => {
       const repoRoot = get().activeRepoRoot;
-      if (!repoRoot) {
+      // A pinned diff hides the list, and loading it would choose another commit
+      if (!repoRoot || get().pinnedCommitDiff) {
         return;
       }
       const prevCommits = reset ? [] : get().logCommits;
@@ -1734,6 +1959,7 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
       }
       set({
         selectedCommitHash: hash,
+        compareFromHash: null,
         commitDetailLoading: true,
         ...NO_COMMIT_DIFF,
       });
@@ -1782,7 +2008,10 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
     },
 
     closeCommitDiff: () => {
-      const close = async () => set(NO_COMMIT_DIFF);
+      const close = async () => {
+        set(NO_COMMIT_DIFF);
+        get().setLogDiffMaximized(false);
+      };
       if (!askBeforeLeavingDraft('the commit list', close)) {
         void close();
       }
@@ -2388,6 +2617,30 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
 
     dismissToast: () => set({ toast: null }),
   };
+});
+
+/** The commit file a Git Log shows, as a key that changes when another one is shown */
+function shownCommitFile(state: RepoStoreState): CommitDiffTarget | null {
+  const { activeRepoRoot, commitDetail, selectedCommitFile, commitDiffMode, surface } = state;
+  if (surface !== 'diff' || !activeRepoRoot || !commitDetail || !selectedCommitFile) {
+    return null;
+  }
+  return {
+    repoRoot: activeRepoRoot,
+    hash: commitDetail.hash,
+    ...(commitDetail.rangeFrom ? { from: commitDetail.rangeFrom } : {}),
+    path: selectedCommitFile.path,
+    mode: commitDiffMode,
+  };
+}
+
+// Tells the host which file is shown, so separate diff tabs can follow the Git Log
+useRepoStore.subscribe((state, previous) => {
+  const shown = shownCommitFile(state);
+  const before = shownCommitFile(previous);
+  if (shown && JSON.stringify(shown) !== JSON.stringify(before)) {
+    void getBridge().request({ type: 'followCommitDiff', target: shown }).catch(() => undefined);
+  }
 });
 
 useRepoStore.subscribe((state, previous) => {

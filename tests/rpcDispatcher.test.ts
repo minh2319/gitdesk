@@ -34,7 +34,12 @@ describe('dispatchRpcRequest', () => {
       adapters,
     );
     expect(resOpenDiff).toEqual({ id: '2b', ok: true, data: null });
-    expect(adapters.openFileDiff).toHaveBeenCalledWith('/tmp/r', 'b.ts');
+    expect(adapters.openFileDiff).toHaveBeenCalledWith('/tmp/r', 'b.ts', undefined);
+    await dispatchRpcRequest(
+      { id: '2d', request: { type: 'openFileDiff', repoRoot: '/tmp/r', path: 'c.ts', preserveFocus: true } },
+      adapters,
+    );
+    expect(adapters.openFileDiff).toHaveBeenLastCalledWith('/tmp/r', 'c.ts', true);
 
     const resReveal = await dispatchRpcRequest(
       { id: '2c', request: { type: 'revealSidebar' } },

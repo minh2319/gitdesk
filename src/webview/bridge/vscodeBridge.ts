@@ -2,6 +2,7 @@ import type {
   BlameLineInfo,
   BranchListItem,
   CommitDetail,
+  CommitDiffTarget,
   CommitFileChange,
   CommitResult,
   CommitSuggestionResult,
@@ -152,8 +153,9 @@ export interface GitBridge {
   createBranchAtCommit(repoRoot: string, name: string, hash: string): Promise<void>;
   openGitLogPanel(repoRoot: string, pathFilter?: string): Promise<void>;
   openStashPanel(repoRoot: string): Promise<void>;
+  openCommitDiffTab(target: CommitDiffTarget, newWindow?: boolean): Promise<{ newWindow: boolean }>;
   openInEditor(repoRoot: string, path: string, line: number): Promise<void>;
-  openFileDiff(repoRoot: string, path: string): Promise<void>;
+  openFileDiff(repoRoot: string, path: string, preserveFocus?: boolean): Promise<void>;
   revealInOS(repoRoot: string, path: string): Promise<void>;
   revealSidebar(): Promise<void>;
   openFolder(): Promise<void>;
@@ -389,10 +391,12 @@ export function createVsCodeBridge(): GitBridge {
     openGitLogPanel: (repoRoot, pathFilter) =>
       call<void>({ type: 'openGitLogPanel', repoRoot, pathFilter }),
     openStashPanel: (repoRoot) => call<void>({ type: 'openStashPanel', repoRoot }),
+    openCommitDiffTab: (target, newWindow) =>
+      call<{ newWindow: boolean }>({ type: 'openCommitDiffTab', target, ...(newWindow ? { newWindow } : {}) }),
     openInEditor: (repoRoot, path, line) =>
       call<void>({ type: 'openInEditor', repoRoot, path, line }),
-    openFileDiff: (repoRoot, path) =>
-      call<void>({ type: 'openFileDiff', repoRoot, path }),
+    openFileDiff: (repoRoot, path, preserveFocus) =>
+      call<void>({ type: 'openFileDiff', repoRoot, path, ...(preserveFocus ? { preserveFocus } : {}) }),
     revealInOS: (repoRoot, path) =>
       call<void>({ type: 'revealInOS', repoRoot, path }),
     revealSidebar: () => call<void>({ type: 'revealSidebar' }),

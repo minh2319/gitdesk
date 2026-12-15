@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.6
+
+### Added
+- Resize every pane of the Git Log, Stash and Recovery tabs by dragging the bars between them. Sizes are remembered; double-click a bar to reset it.
+- The commit message in the Git Log details can be made taller to read all of it, and the commit message box can grow taller.
+- The Git Log diff can be maximized, shown beside the commit list instead of below it, and shown unified as well as side by side.
+- The **↗** button of the Git Log diff opens a menu: float the diff over the Git Log in a window you can move and resize (`Esc` puts it back), open it in a new editor tab, or open it in a new window of the editor. Where the editor cannot give a tab a window of its own, the diff opens in a new tab and GitDesk says so.
+- A diff in its own tab or window follows the Git Log: select another file or commit there, and it shows that one, with its tab title to match. Its link button keeps the file it shows instead. A diff with unsaved edits is never replaced.
+- Compare any two commits in the Git Log: `Ctrl`/`⌘`+click a second commit, or right-click it and pick **Compare with …**. The files and the diff show everything that changed from the older commit to the newer one.
+- Step to the previous or next file of a commit from the diff toolbar, with `Alt+↑` / `Alt+↓`, or with the arrow keys in **Changed Files**.
+- Drag a column heading of the commit list to resize Author, Date or Hash, and right-click the headings to hide any of them.
+- Move through the commit list with the arrow keys, `Page Up`/`Page Down` and `Home`/`End`; `Enter` opens the first file.
+
+### Changed
+- Arrow keys in the sidebar file list show the diff of each file they pass, instead of only moving the focus. Clicking a file shows its diff and leaves the keyboard in the list.
+
+### Fixed
+- Arrow keys in the sidebar file list did nothing after a click on a checkbox or on the ⋯ button of a row.
+
 ## 0.8.2
 
 ### Fixed

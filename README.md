@@ -48,7 +48,9 @@ Yours, the result and theirs, side by side. Apply everything that does not confl
 
 ### Read history at a glance
 
-A branch graph with filters for text, author, path, date, and code that was added or removed. Open any commit to see its files and its diff.
+A branch graph with filters for text, author, path, date, and code that was added or removed. Open any commit to see its files and its diff, side by side or unified, and step from file to file. `Ctrl`/`⌘`+click a second commit to see everything that changed between the two as one diff.
+
+Arrange it the way you like: drag the bars between panes, put the diff below or beside the commit list, or maximize it. The **↗** button opens the diff elsewhere: floating over the Git Log in a window you can move and resize, in an editor tab of its own, or in a new window of the editor (where the editor supports it, such as VS Code 1.85 and later). A diff in its own tab or window follows the file you select in the Git Log; press its link button to keep the file it shows instead. Drag a column heading to make it wider, right-click the headings to hide a column. GitDesk remembers the sizes.
 
 ![Branch graph, commit details and diff](media/screenshots/log.png)
 
@@ -63,6 +65,7 @@ A branch graph with filters for text, author, path, date, and code that was adde
 | **Compare** | Any file with any branch, or an old commit with your local copy. |
 | **Rewrite** | Interactive rebase by drag and drop, cherry-pick, revert and reset. |
 | **Stash** | See what is inside each stash before you apply it. |
+| **Layout** | Resize every pane of the Git Log, Stash and Recovery tabs by dragging; double-click a bar to reset it. |
 | **Look** | Dark and light themes that follow your editor. |
 
 ## Get started
@@ -82,7 +85,12 @@ You need Git on your computer. GitDesk uses the same one as your editor (the `gi
 | `Ctrl+Shift+Enter` | `⇧⌘Enter` | Commit and push |
 | `Ctrl+S` | `⌘S` | Save the edited file |
 | `F5` | `F5` | Refresh |
-| Arrows, `Space`, `Enter` | Arrows, `Space`, `Enter` | Move in the file list, include, open |
+| Arrows, `Space`, `Enter` | Arrows, `Space`, `Enter` | Move in the file list and show each file, include, open |
+| Arrows, `Home`/`End` | Same | Git Log: show the previous or next file in **Changed Files** |
+| `Esc` | `Esc` | Put a floating diff back in the Git Log |
+| Arrows, `Page Up`/`Page Down`, `Home`/`End`, `Enter` | Same | Git Log: move in the commit list, open its first file |
+| `Alt+↑` / `Alt+↓` | `⌥↑` / `⌥↓` | Git Log: previous or next file of the commit |
+| `Ctrl+Click` | `⌘Click` | Git Log: compare a commit with the selected one |
 
 ### Settings
 

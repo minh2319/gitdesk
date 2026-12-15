@@ -1,8 +1,13 @@
 import {
   ArrowDown,
   ArrowUp,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Columns2,
   Code,
   Copy,
+  ExternalLink,
   FileArchive,
   FileCode2,
   History,
@@ -10,11 +15,21 @@ import {
   FoldVertical,
   GitBranch,
   GitCommitHorizontal,
+  GitCompare,
   GitPullRequestArrow,
+  Link2,
+  Link2Off,
   ListOrdered,
   Loader2,
+  Maximize2,
+  Minimize2,
+  PictureInPicture2,
+  AppWindow,
+  PanelBottom,
+  PanelRight,
   RefreshCw,
   RotateCcw,
+  Rows3,
   Save,
   Search,
   Tag,
@@ -22,21 +37,85 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import {
   computeCommitGraphLayout,
   GRAPH_LANE_COLORS,
   type GraphRowLayout,
 } from '../../../shared/gitGraph';
-import type { CommitFileChange, DisplayStatus, GitLogCommit, RebasePlanItem } from '../../../shared/protocol';
+import type {
+  CommitFileChange,
+  DisplayStatus,
+  GitLogCommit,
+  LogColumn,
+  RebasePlanItem,
+} from '../../../shared/protocol';
+import { describeShortcut } from '../../lib/platform';
 import { useRepoStore } from '../../store/repoStore';
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu';
 import { SideBySideDiff } from '../diff/SideBySideDiff';
+import { UnifiedDiff } from '../diff/UnifiedDiff';
+import { FloatingFrame } from '../FloatingFrame';
+import { paneStyle, Splitter, usePaneSize } from '../Splitter';
 import { InteractiveRebaseModal } from './InteractiveRebaseModal';
 
 const ROW_HEIGHT = 28;
 const LANE_STEP = 14;
 const OVERSCAN = 14;
+
+const LOG_COLUMNS: { id: LogColumn; label: string; width: number; min: number }[] = [
+  { id: 'author', label: 'Author', width: 112, min: 50 },
+  { id: 'date', label: 'Date', width: 96, min: 50 },
+  { id: 'hash', label: 'Hash', width: 62, min: 44 },
+];
+
+/** A grip on the left edge of a column heading: the columns sit on the right, so they grow leftwards */
+function ColumnGrip({ column }: { column: (typeof LOG_COLUMNS)[number] }) {
+  const pane = usePaneSize(`log.col.${column.id}`);
+  const drag = useRef<{ start: number; startWidth: number; last: number } | null>(null);
+  return (
+    <span
+      className="dl-log-col-grip"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`${column.label} column width`}
+      title="Drag to resize, double-click to reset"
+      onPointerDown={(e) => {
+        if (e.button !== 0) {
+          return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const startWidth = pane.size ?? column.width;
+        drag.current = { start: e.clientX, startWidth, last: startWidth };
+        document.body.classList.add('dl-resizing-x');
+      }}
+      onPointerMove={(e) => {
+        const current = drag.current;
+        if (current) {
+          current.last = Math.round(Math.max(column.min, Math.min(480, current.startWidth - (e.clientX - current.start))));
+          pane.setDragging(current.last);
+        }
+      }}
+      onPointerUp={(e) => {
+        const current = drag.current;
+        drag.current = null;
+        document.body.classList.remove('dl-resizing-x');
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+        if (current) {
+          pane.save(current.last === current.startWidth && pane.size === undefined ? undefined : current.last);
+        }
+      }}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        pane.save(undefined);
+      }}
+    />
+  );
+}
 
 const STATUS_LETTER: Record<DisplayStatus, string> = {
   modified: 'M',
@@ -151,6 +230,35 @@ export function GitLogWorkspace() {
   const commitDiffLoading = useRepoStore((s) => s.commitDiffLoading);
   const logActionBusy = useRepoStore((s) => s.logActionBusy);
   const codeFontSize = useRepoStore((s) => s.codeFontSize);
+  const logDiffMaximized = useRepoStore((s) => s.logDiffMaximized);
+  const pinnedCommitDiff = useRepoStore((s) => s.pinnedCommitDiff);
+  const setLogDiffMaximized = useRepoStore((s) => s.setLogDiffMaximized);
+  const openCommitDiffTab = useRepoStore((s) => s.openCommitDiffTab);
+  const logDiffPlacement = useRepoStore((s) => s.logDiffPlacement);
+  const setLogDiffPlacement = useRepoStore((s) => s.setLogDiffPlacement);
+  const logHiddenColumns = useRepoStore((s) => s.logHiddenColumns);
+  const toggleLogColumn = useRepoStore((s) => s.toggleLogColumn);
+  const compareFromHash = useRepoStore((s) => s.compareFromHash);
+  const followingGitLog = useRepoStore((s) => s.followingGitLog);
+  const setFollowingGitLog = useRepoStore((s) => s.setFollowingGitLog);
+  const compareWithSelectedCommit = useRepoStore((s) => s.compareWithSelectedCommit);
+  const stepCommitFile = useRepoStore((s) => s.stepCommitFile);
+  const viewMode = useRepoStore((s) => s.viewMode);
+  const setViewMode = useRepoStore((s) => s.setViewMode);
+  const paneSizes = useRepoStore((s) => s.paneSizes);
+  const diffRightPane = usePaneSize('log.diffRight');
+  const diffOnRight = logDiffPlacement === 'right';
+  // The diff floats over the Git Log in a window of its own, and the commit list fills the page
+  const [floating, setFloating] = useState(false);
+  const hasDiff = Boolean(selectedCommitFile && commitDetail);
+  const dockedDiff = hasDiff && !floating;
+  const shownColumns = LOG_COLUMNS.filter((c) => !logHiddenColumns.includes(c.id));
+  const columnWidths = Object.fromEntries(
+    LOG_COLUMNS.map((c) => [`--dl-log-col-${c.id}`, `${paneSizes[`log.col.${c.id}`] ?? c.width}px`]),
+  );
+  const inspectorPane = usePaneSize('log.inspector');
+  const diffPane = usePaneSize('log.diff');
+  const commitMessagePane = usePaneSize('log.commitMessage');
 
   const loadGitLog = useRepoStore((s) => s.loadGitLog);
   const setLogQuery = useRepoStore((s) => s.setLogQuery);
@@ -272,6 +380,18 @@ export function GitLogWorkspace() {
 
   const openCommitContextMenu = (commit: GitLogCommit, x: number, y: number) => {
     const items: ContextMenuItem[] = [
+      {
+        type: 'item',
+        id: 'compare-commits',
+        label: selectedCommitHash && selectedCommitHash !== commit.hash
+          ? `Compare with ${selectedCommitHash.slice(0, 7)}`
+          : 'Compare with Selected Commit',
+        hint: describeShortcut('Mod+Click'),
+        icon: <GitCompare size={13} style={{ color: 'var(--jb-accent)' }} />,
+        disabled: !selectedCommitHash || selectedCommitHash === commit.hash,
+        onSelect: () => void compareWithSelectedCommit(commit.hash),
+      },
+      { type: 'separator', id: 'sep-compare' },
       {
         type: 'item',
         id: 'interactive-rebase',
@@ -408,6 +528,84 @@ export function GitLogWorkspace() {
   const localBranches = useMemo(() => branches.filter((b) => !b.remote), [branches]);
   const remoteBranches = useMemo(() => branches.filter((b) => b.remote), [branches]);
 
+  const onListKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (logCommits.length === 0 || e.altKey || e.metaKey || e.ctrlKey) {
+      return;
+    }
+    const pageRows = Math.max(1, Math.floor(viewportHeight / ROW_HEIGHT) - 1);
+    const current = logCommits.findIndex((c) => c.hash === selectedCommitHash);
+    const moves: Record<string, number> = {
+      ArrowDown: current + 1,
+      ArrowUp: current - 1,
+      PageDown: current + pageRows,
+      PageUp: current - pageRows,
+      Home: 0,
+      End: logCommits.length - 1,
+    };
+    if (e.key === 'Enter') {
+      const first = commitDetail?.files[0];
+      if (first) {
+        e.preventDefault();
+        void selectCommitFile(first, 'commit');
+      }
+      return;
+    }
+    if (!(e.key in moves)) {
+      return;
+    }
+    e.preventDefault();
+    const target = Math.max(0, Math.min(logCommits.length - 1, current < 0 ? 0 : moves[e.key]));
+    const commit = logCommits[target];
+    if (!commit || commit.hash === selectedCommitHash) {
+      return;
+    }
+    void selectCommit(commit.hash);
+    // Keep the selected row in view
+    const el = scrollRef.current;
+    if (el) {
+      const top = target * ROW_HEIGHT;
+      if (top < el.scrollTop) {
+        el.scrollTop = top;
+      } else if (top + ROW_HEIGHT > el.scrollTop + el.clientHeight) {
+        el.scrollTop = top + ROW_HEIGHT - el.clientHeight;
+      }
+    }
+  };
+
+  const openElsewhereItems = (): ContextMenuItem[] => [
+    {
+      type: 'item',
+      id: 'float',
+      label: floating ? 'Put Back in the Git Log' : 'Float Over the Git Log',
+      hint: floating ? 'Esc' : undefined,
+      icon: <PictureInPicture2 size={13} />,
+      disabled: pinnedCommitDiff,
+      onSelect: () => {
+        if (!floating && logDiffMaximized) {
+          setLogDiffMaximized(false);
+        }
+        setFloating(!floating);
+      },
+    },
+    {
+      type: 'item',
+      id: 'new-tab',
+      label: 'Open in New Editor Tab',
+      icon: <ExternalLink size={13} />,
+      onSelect: () => void openCommitDiffTab(),
+    },
+    {
+      type: 'item',
+      id: 'new-window',
+      label: 'Open in New Window',
+      icon: <AppWindow size={13} />,
+      onSelect: () => void openCommitDiffTab(true),
+    },
+  ];
+
+  const commitFiles = commitDetail?.files ?? [];
+  const fileIndex = commitFiles.findIndex((f) => f.path === selectedCommitFile?.path);
+
   const totalDiffHunks = commitDiffDoc?.hunks.length ?? 0;
   const stepDiffHunk = (delta: 1 | -1) => {
     if (totalDiffHunks === 0) {
@@ -420,7 +618,15 @@ export function GitLogWorkspace() {
   return (
     <section
       className="dl-log-workspace"
-      style={{ '--jb-code-font-size': `${codeFontSize}px` } as CSSProperties}
+      style={{ '--jb-code-font-size': `${codeFontSize}px`, ...columnWidths } as CSSProperties}
+      onKeyDown={(e) => {
+        // Alt+Up/Down moves lines while editing, so it only switches files elsewhere
+        const editing = (e.target as HTMLElement).isContentEditable;
+        if (e.altKey && !editing && selectedCommitFile && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+          e.preventDefault();
+          void stepCommitFile(e.key === 'ArrowUp' ? -1 : 1);
+        }
+      }}
     >
       {/* IntelliJ-style Git Log Filter Bar */}
       <div className="dl-log-filters">
@@ -564,22 +770,53 @@ export function GitLogWorkspace() {
       </div>
 
       {/* Main Split: Top (Graph + Commit Inspector) and Optional Bottom (Commit Side-by-Side Diff) */}
-      <div className="dl-log-body">
-        <div className={`dl-log-upper ${selectedCommitFile ? 'with-diff' : ''}`}>
+      <div className={`dl-log-body ${diffOnRight ? 'diff-right' : ''}`}>
+        {!(logDiffMaximized && dockedDiff) && (
+        <div
+          className={`dl-log-upper ${dockedDiff ? 'with-diff' : ''}`}
+          style={
+            dockedDiff && (diffOnRight ? diffRightPane : diffPane).size !== undefined
+              ? { flex: '1 1 0' }
+              : undefined
+          }
+        >
           {/* Virtualized Swim-Lane Graph Table */}
           <div className="dl-log-table-col">
-            <div className="dl-log-table-head">
+            <div
+              className="dl-log-table-head"
+              title="Right-click to show or hide columns"
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setContextMenu({
+                  x: e.clientX,
+                  y: e.clientY,
+                  items: LOG_COLUMNS.map((c) => ({
+                    type: 'item' as const,
+                    id: `col-${c.id}`,
+                    label: `Show ${c.label}`,
+                    icon: logHiddenColumns.includes(c.id) ? <span style={{ width: 13 }} /> : <Check size={13} />,
+                    onSelect: () => toggleLogColumn(c.id),
+                  })),
+                });
+              }}
+            >
               <span style={{ width: graphColWidth, flexShrink: 0 }}>Graph</span>
               <span style={{ flex: 1, minWidth: 0 }}>Commit</span>
-              <span className="dl-log-col-author">Author</span>
-              <span className="dl-log-col-date">Date</span>
-              <span className="dl-log-col-hash">Hash</span>
+              {shownColumns.map((c) => (
+                <span key={c.id} className={`dl-log-col-${c.id} dl-log-col-head`}>
+                  <ColumnGrip column={c} />
+                  {c.label}
+                </span>
+              ))}
             </div>
 
             <div
               ref={scrollRef}
               className="dl-log-scroll"
+              tabIndex={0}
+              aria-label="Commits: arrow keys move, Enter opens the first file"
               onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+              onKeyDown={onListKeyDown}
             >
               {logCommits.length === 0 && !logLoading ? (
                 <div className="dl-center-state">
@@ -591,18 +828,25 @@ export function GitLogWorkspace() {
                     const idx = startIndex + offset;
                     const rowLayout = graphRows[idx];
                     const isSelected = commit.hash === selectedCommitHash;
+                    const isCompareFrom = commit.hash === compareFromHash;
                     const isHead = commit.refs.some((r) => r.isHead);
 
                     return (
                       <div
                         key={commit.hash}
-                        className={`dl-log-row ${isSelected ? 'selected' : ''}`}
+                        className={`dl-log-row ${isSelected ? 'selected' : ''} ${isCompareFrom ? 'compare-from' : ''}`}
                         style={{ top: idx * ROW_HEIGHT, height: ROW_HEIGHT }}
-                        onClick={() => void selectCommit(commit.hash)}
+                        onClick={(e) => {
+                          if ((e.metaKey || e.ctrlKey) && selectedCommitHash) {
+                            void compareWithSelectedCommit(commit.hash);
+                          } else {
+                            void selectCommit(commit.hash);
+                          }
+                        }}
                         onContextMenu={(e) => {
                           e.preventDefault();
                           e.stopPropagation();
-                          void selectCommit(commit.hash);
+                          // The selection stays, so the menu can compare this commit with it
                           openCommitContextMenu(commit, e.clientX, e.clientY);
                         }}
                       >
@@ -632,13 +876,21 @@ export function GitLogWorkspace() {
                           </span>
                         </div>
 
-                        <span className="dl-log-col-author" title={commit.authorName}>
-                          {commit.authorName}
-                        </span>
-                        <span className="dl-log-col-date" title={commit.dateIso}>
-                          {commit.relativeDate}
-                        </span>
-                        <span className="dl-log-col-hash">{commit.shortHash}</span>
+                        {shownColumns.map((c) =>
+                          c.id === 'author' ? (
+                            <span key={c.id} className="dl-log-col-author" title={commit.authorName}>
+                              {commit.authorName}
+                            </span>
+                          ) : c.id === 'date' ? (
+                            <span key={c.id} className="dl-log-col-date" title={commit.dateIso}>
+                              {commit.relativeDate}
+                            </span>
+                          ) : (
+                            <span key={c.id} className="dl-log-col-hash">
+                              {commit.shortHash}
+                            </span>
+                          ),
+                        )}
                       </div>
                     );
                   })}
@@ -670,8 +922,17 @@ export function GitLogWorkspace() {
             </div>
           </div>
 
+          <Splitter
+            pane={inspectorPane}
+            orientation="vertical"
+            sizedAfter
+            min={220}
+            reserve={300}
+            label="Commit details width"
+          />
+
           {/* Right Inspector: Commit Details + Changed Files */}
-          <aside className="dl-log-inspector">
+          <aside className="dl-log-inspector" style={paneStyle(inspectorPane.size, 'width', 300)}>
             {commitDetailLoading && !commitDetail ? (
               <div className="dl-center-state">
                 <Loader2 size={16} className="dl-spin" />
@@ -682,7 +943,27 @@ export function GitLogWorkspace() {
               </div>
             ) : (
               <>
-                <div className="dl-commit-meta-card">
+                {commitDetail.rangeFrom && (
+                  <div className="dl-compare-banner">
+                    <GitCompare size={13} />
+                    <span>
+                      Changes from <code>{commitDetail.rangeFrom.slice(0, 7)}</code> to{' '}
+                      <code>{commitDetail.shortHash}</code>
+                    </span>
+                    <button
+                      type="button"
+                      className="dl-icon-btn"
+                      title="Stop comparing and show this commit alone"
+                      onClick={() => void selectCommit(commitDetail.hash)}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                )}
+                <div
+                  className={`dl-commit-meta-card ${commitMessagePane.size !== undefined ? 'sized' : ''}`}
+                  style={paneStyle(commitMessagePane.size, 'height', 90)}
+                >
                   <div className="dl-commit-meta-subject">{commitDetail.subject}</div>
                   {commitDetail.body && (
                     <pre className="dl-commit-meta-body">{commitDetail.body}</pre>
@@ -730,16 +1011,56 @@ export function GitLogWorkspace() {
                   </div>
                 </div>
 
+                <Splitter
+                  pane={commitMessagePane}
+                  orientation="horizontal"
+                  min={56}
+                  reserve={90}
+                  label="Commit message height"
+                />
+
                 <div className="dl-inspector-files-head">
                   <span>
-                    Changed Files ({commitDetail.files.length})
+                    {commitDetail.rangeFrom ? 'Files Changed Between' : 'Changed Files'} ({commitDetail.files.length})
                   </span>
                   <span className="dl-hint" style={{ color: 'var(--jb-text-dim)', fontWeight: 400 }}>
                     Click for diff · Right-click for actions
                   </span>
                 </div>
 
-                <div className="dl-inspector-files-list">
+                <div
+                  className="dl-inspector-files-list"
+                  tabIndex={0}
+                  aria-label="Changed files: arrow keys show the previous or next file"
+                  onKeyDown={(e) => {
+                    if (e.altKey || e.metaKey || e.ctrlKey || commitFiles.length === 0) {
+                      return;
+                    }
+                    const target =
+                      e.key === 'ArrowDown'
+                        ? fileIndex + 1
+                        : e.key === 'ArrowUp'
+                          ? fileIndex - 1
+                          : e.key === 'Home'
+                            ? 0
+                            : e.key === 'End'
+                              ? commitFiles.length - 1
+                              : e.key === 'Enter' && fileIndex < 0
+                                ? 0
+                                : null;
+                    if (target === null) {
+                      return;
+                    }
+                    e.preventDefault();
+                    const file = commitFiles[Math.max(0, Math.min(commitFiles.length - 1, target))];
+                    if (file && file.path !== selectedCommitFile?.path) {
+                      void selectCommitFile(file, selectedCommitFile ? commitDiffMode : 'commit');
+                    }
+                    e.currentTarget
+                      .querySelectorAll<HTMLElement>('.dl-commit-file-row')
+                      [commitFiles.indexOf(file)]?.scrollIntoView({ block: 'nearest' });
+                  }}
+                >
                   {commitDetail.files.length === 0 ? (
                     <div style={{ padding: 14, color: 'var(--jb-text-dim)', fontSize: 12 }}>
                       No file changes recorded.
@@ -782,14 +1103,79 @@ export function GitLogWorkspace() {
             )}
           </aside>
         </div>
+        )}
+
+        {dockedDiff && !logDiffMaximized && (
+          <Splitter
+            key={logDiffPlacement}
+            pane={diffOnRight ? diffRightPane : diffPane}
+            orientation={diffOnRight ? 'vertical' : 'horizontal'}
+            sizedAfter
+            min={diffOnRight ? 320 : 140}
+            reserve={diffOnRight ? 420 : 170}
+            label={diffOnRight ? 'Diff width' : 'Diff height'}
+          />
+        )}
 
         {/* Embedded Side-by-Side Diff Drawer for Selected Commit File */}
         {selectedCommitFile && commitDetail && (
-          <div className="dl-log-diff-drawer">
-            <div className="dl-log-diff-bar">
+          <FloatingFrame
+            open={floating}
+            handleSelector=".dl-log-diff-bar"
+            label={`Diff of ${selectedCommitFile.path}`}
+            onDock={() => setFloating(false)}
+          >
+          <div
+            className="dl-log-diff-drawer"
+            style={
+              logDiffMaximized || floating
+                ? { flex: '1 1 0' }
+                : diffOnRight
+                  ? paneStyle(diffRightPane.size, 'width', 420)
+                  : paneStyle(diffPane.size, 'height', 170)
+            }
+          >
+            <div
+              className="dl-log-diff-bar"
+              title={floating ? 'Drag to move the window' : 'Double-click to maximize or restore'}
+              onDoubleClick={(e) => {
+                if (!floating && !(e.target as HTMLElement).closest('button')) {
+                  setLogDiffMaximized(!logDiffMaximized);
+                }
+              }}
+            >
               <div className="dl-diff-path-group">
                 <FileDiff size={13} style={{ color: 'var(--jb-status-modified)', flexShrink: 0 }} />
-                <span className="dl-diff-path">{selectedCommitFile.path}</span>
+                <span className="dl-diff-path" title={selectedCommitFile.path}>
+                  {selectedCommitFile.path}
+                </span>
+                {commitFiles.length > 1 && (
+                  <span className="dl-file-stepper">
+                    <button
+                      type="button"
+                      className="dl-icon-btn"
+                      disabled={fileIndex <= 0}
+                      onClick={() => void stepCommitFile(-1)}
+                      title="Previous file (Alt+↑)"
+                      style={{ padding: '0 4px' }}
+                    >
+                      <ChevronUp size={13} />
+                    </button>
+                    <span className="dl-hunk-counter" title="File of this commit">
+                      {fileIndex + 1}/{commitFiles.length}
+                    </span>
+                    <button
+                      type="button"
+                      className="dl-icon-btn"
+                      disabled={fileIndex >= commitFiles.length - 1}
+                      onClick={() => void stepCommitFile(1)}
+                      title="Next file (Alt+↓)"
+                      style={{ padding: '0 4px' }}
+                    >
+                      <ChevronDown size={13} />
+                    </button>
+                  </span>
+                )}
                 <div className="dl-tab-switch" style={{ marginLeft: 6 }}>
                   <button
                     type="button"
@@ -836,6 +1222,26 @@ export function GitLogWorkspace() {
                     </button>
                     <button
                       type="button"
+                      className={`dl-icon-btn ${viewMode === 'sideBySide' ? 'active' : ''}`}
+                      onClick={() => setViewMode('sideBySide')}
+                      title="Side-by-Side Diff"
+                      aria-pressed={viewMode === 'sideBySide'}
+                      style={{ padding: '0 6px' }}
+                    >
+                      <Columns2 size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`dl-icon-btn ${viewMode === 'unified' ? 'active' : ''}`}
+                      onClick={() => setViewMode('unified')}
+                      title="Unified Diff"
+                      aria-pressed={viewMode === 'unified'}
+                      style={{ padding: '0 6px' }}
+                    >
+                      <Rows3 size={13} />
+                    </button>
+                    <button
+                      type="button"
                       className={`dl-icon-btn ${diffCollapse ? 'active' : ''}`}
                       onClick={() => setDiffCollapse((v) => !v)}
                       title={diffCollapse ? 'Expand unchanged lines' : 'Collapse unchanged lines'}
@@ -857,6 +1263,75 @@ export function GitLogWorkspace() {
                   </>
                 )}
 
+                {pinnedCommitDiff && (
+                  <button
+                    type="button"
+                    className={`dl-icon-btn ${followingGitLog ? 'active' : ''}`}
+                    onClick={() => setFollowingGitLog(!followingGitLog)}
+                    title={
+                      followingGitLog
+                        ? 'Follows the Git Log: shows the file you select there. Click to keep this file.'
+                        : 'Keeps this file. Click to follow the file you select in the Git Log.'
+                    }
+                    aria-pressed={followingGitLog}
+                    style={{ padding: '0 5px' }}
+                  >
+                    {followingGitLog ? <Link2 size={13} /> : <Link2Off size={13} />}
+                  </button>
+                )}
+                {!logDiffMaximized && !floating && (
+                  <button
+                    type="button"
+                    className="dl-icon-btn"
+                    onClick={() => setLogDiffPlacement(diffOnRight ? 'bottom' : 'right')}
+                    title={diffOnRight ? 'Show the diff below' : 'Show the diff on the right'}
+                    style={{ padding: '0 5px' }}
+                  >
+                    {diffOnRight ? <PanelBottom size={13} /> : <PanelRight size={13} />}
+                  </button>
+                )}
+                {floating ? (
+                  <button
+                    type="button"
+                    className="dl-icon-btn active"
+                    onClick={() => setFloating(false)}
+                    title="Put the diff back in the Git Log (Esc)"
+                    aria-pressed
+                    style={{ padding: '0 5px' }}
+                  >
+                    <PictureInPicture2 size={13} />
+                  </button>
+                ) : (
+                <button
+                  type="button"
+                  className={`dl-icon-btn ${logDiffMaximized ? 'active' : ''}`}
+                  onClick={() => setLogDiffMaximized(!logDiffMaximized)}
+                  title={
+                    pinnedCommitDiff
+                      ? 'Show the commit list'
+                      : logDiffMaximized
+                        ? 'Restore the commit list'
+                        : 'Maximize the diff'
+                  }
+                  aria-pressed={logDiffMaximized}
+                  style={{ padding: '0 5px' }}
+                >
+                  {logDiffMaximized ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                </button>
+                )}
+                <button
+                  type="button"
+                  className="dl-icon-btn"
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setContextMenu({ x: r.left, y: r.bottom + 4, items: openElsewhereItems() });
+                  }}
+                  title="Open the diff elsewhere: floating, in a new tab or in a new window"
+                  aria-haspopup="menu"
+                  style={{ padding: '0 5px' }}
+                >
+                  <ExternalLink size={13} />
+                </button>
                 <button
                   type="button"
                   className="dl-icon-btn"
@@ -878,6 +1353,27 @@ export function GitLogWorkspace() {
                 <FileArchive size={28} style={{ color: 'var(--jb-text-dim)' }} />
                 <p>Binary file ({commitDiffDoc.leftSize} B → {commitDiffDoc.rightSize} B)</p>
               </div>
+            ) : viewMode === 'unified' ? (
+              <UnifiedDiff
+                diffDoc={commitDiffDoc}
+                activeHunkIndex={diffHunkIdx}
+                hunkNavSeq={diffHunkSeq}
+                openFolds={diffCollapse ? diffExpandedFolds : null}
+                codeFontSize={codeFontSize}
+                canStage={false}
+                blameLines={null}
+                onOpenCommit={(hash) => void selectCommit(hash)}
+                onSelectHunk={(idx) => {
+                  setDiffHunkIdx(idx);
+                  setDiffHunkSeq((n) => n + 1);
+                }}
+                onToggleHunkStage={() => {}}
+                onChangeRightContent={setCompareDraft}
+                onSave={() => void saveCompareLocalContent()}
+                onOpenFold={(id) =>
+                  setDiffExpandedFolds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+                }
+              />
             ) : (
               <SideBySideDiff
                 diffDoc={commitDiffDoc}
@@ -914,6 +1410,7 @@ export function GitLogWorkspace() {
               />
             )}
           </div>
+          </FloatingFrame>
         )}
       </div>
 

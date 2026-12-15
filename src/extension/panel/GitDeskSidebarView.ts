@@ -7,7 +7,7 @@ import { buildWebviewHtml, createHostAdapters } from './webviewHtml';
 export interface SidebarViewCallbacks {
   onRepoDiscovered: (repoRoot: string) => void;
   onGitMutated: () => void;
-  onOpenFileDiff: (repoRoot: string, relPath: string) => Promise<void>;
+  onOpenFileDiff: (repoRoot: string, relPath: string, preserveFocus?: boolean) => Promise<void>;
   onOpenGitLogPanel: (repoRoot: string, pathFilter?: string) => Promise<void>;
   onOpenStashPanel: (repoRoot: string) => Promise<void>;
   onOpenRecoveryPanel: (repoRoot: string) => Promise<void>;

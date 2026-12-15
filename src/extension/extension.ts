@@ -70,19 +70,24 @@ export function activate(context: vscode.ExtensionContext): void {
   const refresher = createRefresher((scope: RefreshScope) => {
     void updateStatusBar();
     sidebarView.notifyRefresh(scope);
-    GitDeskPanel.currentPanel?.notifyRefresh(scope);
+    GitDeskPanel.notifyAllRefresh(scope);
   });
 
   const revealSidebar = async () => {
     await vscode.commands.executeCommand('workbench.view.extension.gitdesk');
   };
 
-  const openDiffPanel = (focusTarget?: FocusTarget) => {
-    GitDeskPanel.createOrShow(context.extensionUri, focusTarget, {
-      onRepoDiscovered: ensureWatchingRepo,
-      onGitMutated: () => refresher.request('all', true),
-      onRevealSidebar: revealSidebar,
-    });
+  const openDiffPanel = (focusTarget?: FocusTarget, preserveFocus = false) => {
+    GitDeskPanel.createOrShow(
+      context.extensionUri,
+      focusTarget,
+      {
+        onRepoDiscovered: ensureWatchingRepo,
+        onGitMutated: () => refresher.request('all', true),
+        onRevealSidebar: revealSidebar,
+      },
+      preserveFocus,
+    );
   };
 
   const openGitLogPanel = (repoRoot?: string, pathFilter?: string) => {
@@ -103,8 +108,8 @@ export function activate(context: vscode.ExtensionContext): void {
   sidebarView = new GitDeskSidebarView(context.extensionUri, {
     onRepoDiscovered: ensureWatchingRepo,
     onGitMutated: () => refresher.request('all', true),
-    onOpenFileDiff: async (repoRoot, relPath) => {
-      openDiffPanel({ repoRoot, path: relPath });
+    onOpenFileDiff: async (repoRoot, relPath, preserveFocus) => {
+      openDiffPanel({ repoRoot, path: relPath }, preserveFocus);
     },
     onOpenGitLogPanel: async (repoRoot, pathFilter) => {
       openGitLogPanel(repoRoot, pathFilter);
@@ -264,5 +269,5 @@ export function activate(context: vscode.ExtensionContext): void {
 }
 
 export function deactivate(): void {
-  GitDeskPanel.currentPanel?.dispose();
+  GitDeskPanel.disposeAll();
 }

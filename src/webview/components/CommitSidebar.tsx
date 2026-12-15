@@ -237,6 +237,9 @@ export function CommitSidebar({
   // A row that was out of view only exists after scrolling to it
   useLayoutEffect(focusDrawnRow);
 
+  const openOnMoveTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(openOnMoveTimer.current), []);
+
   const focusRow = (index: number) => {
     const row = rows[index];
     if (!row) {
@@ -362,24 +365,42 @@ export function CommitSidebar({
     draggedPathsRef.current.length > 0 &&
     (node.changelist !== undefined || node.id === 'group:changes');
 
-  /** Arrow keys move between rows, Space includes or excludes, Enter opens */
+  /** Moves to a row; a file row also shows its diff, while the keyboard stays in the list */
+  const moveToRow = (index: number) => {
+    const at = Math.max(0, Math.min(rows.length - 1, index));
+    focusRow(at);
+    const path = rows[at]?.node.kind === 'file' ? rows[at].node.file?.path : undefined;
+    window.clearTimeout(openOnMoveTimer.current);
+    if (path && path !== selectedPath) {
+      // Holding an arrow key passes many files: only the one it stops on is opened
+      openOnMoveTimer.current = window.setTimeout(() => void requestSelectFile(path, true), 120);
+    }
+  };
+
+  /** Arrow keys move between rows and show each file passed, Space includes or excludes, Enter opens */
   const handleTreeKey = (e: KeyboardEvent<HTMLElement>, node: TreeNode, at: number) => {
-    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) {
+    if (e.metaKey || e.ctrlKey || e.altKey) {
+      return;
+    }
+    // After a click on the checkbox or the ⋯ button the keyboard is there: arrows still move,
+    // but Enter and Space belong to the button
+    const inButton = e.target !== e.currentTarget && (e.target as HTMLElement).closest('button');
+    if (inButton && (e.key === 'Enter' || e.key === ' ')) {
       return;
     }
     const isOpen = node.kind !== 'file' && !collapsed.has(node.id);
     switch (e.key) {
       case 'ArrowDown':
-        focusRow(at + 1);
+        moveToRow(at + 1);
         break;
       case 'ArrowUp':
-        focusRow(at - 1);
+        moveToRow(at - 1);
         break;
       case 'Home':
-        focusRow(0);
+        moveToRow(0);
         break;
       case 'End':
-        focusRow(rows.length - 1);
+        moveToRow(rows.length - 1);
         break;
       case 'ArrowRight':
         if (node.kind !== 'file' && !isOpen) {
@@ -986,7 +1007,8 @@ export function CommitSidebar({
             }
             setMultiSelected([]);
             lastClickedPathRef.current = clickedPath;
-            void requestSelectFile(clickedPath);
+            // The keyboard stays in the list, so the arrow keys go on from this file
+            void requestSelectFile(clickedPath, true);
           } else {
             toggleCollapse(node.id);
           }

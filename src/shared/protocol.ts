@@ -37,6 +37,24 @@ export interface Preferences {
   whitespaceMode?: WhitespaceMode;
   flatMode?: boolean;
   collapseUnchanged?: boolean;
+  /** Where the Git Log shows the diff of a commit file */
+  logDiffPlacement?: 'bottom' | 'right';
+  /** Columns of the commit list the user hid */
+  logHiddenColumns?: LogColumn[];
+  /** Sizes in pixels of the panes the user dragged, by pane */
+  paneSizes?: Record<string, number>;
+}
+
+export type LogColumn = 'author' | 'date' | 'hash';
+
+/** One file of one commit, shown on its own in a separate tab */
+export interface CommitDiffTarget {
+  repoRoot: string;
+  hash: string;
+  /** With two commits compared, the older one */
+  from?: string;
+  path: string;
+  mode: 'commit' | 'compareLocal';
 }
 
 /** A named group of changed files. A file is in one list at most. */
@@ -352,6 +370,8 @@ export interface CommitDetail {
   body: string;
   refs: GitRefBadge[];
   files: CommitFileChange[];
+  /** Set when two commits are compared: the older one, shown as the only parent */
+  rangeFrom?: string;
 }
 
 export type ResetMode = 'soft' | 'mixed' | 'hard';
@@ -513,6 +533,7 @@ export type WebviewRequest =
   | { type: 'restoreSnapshot'; repoRoot: string; id: string; paths?: string[] }
   | { type: 'getGitLog'; repoRoot: string; query: GitLogQuery }
   | { type: 'getCommitDetail'; repoRoot: string; hash: string }
+  | { type: 'getCommitRange'; repoRoot: string; from: string; to: string }
   | {
       type: 'loadCommitFileDiff';
       repoRoot: string;
@@ -578,12 +599,19 @@ export type WebviewRequest =
   | { type: 'openGitLogPanel'; repoRoot: string; pathFilter?: string }
   | { type: 'openStashPanel'; repoRoot: string }
   | { type: 'openRecoveryPanel'; repoRoot: string }
+  /** With `newWindow`, the tab is moved into a window of its own where the editor allows it */
+  | { type: 'openCommitDiffTab'; target: CommitDiffTarget; newWindow?: boolean }
+  /** The commit file this tab shows now; separate diff tabs that follow the Git Log show it too */
+  | { type: 'followCommitDiff'; target: CommitDiffTarget }
+  /** Whether this separate diff tab follows the file selected in the Git Log */
+  | { type: 'setDiffFollowing'; following: boolean }
   | { type: 'loadPreferences' }
   | { type: 'loadChangelists'; repoRoot: string }
   | { type: 'saveChangelists'; repoRoot: string; changelists: Changelist[] }
   | { type: 'savePreferences'; preferences: Preferences }
   | { type: 'openInEditor'; repoRoot: string; path: string; line: number }
-  | { type: 'openFileDiff'; repoRoot: string; path: string }
+  /** With `preserveFocus`, the keyboard stays where it was, such as in the file list */
+  | { type: 'openFileDiff'; repoRoot: string; path: string; preserveFocus?: boolean }
   | { type: 'revealInOS'; repoRoot: string; path: string }
   | { type: 'revealSidebar' }
   | { type: 'openFolder' };
@@ -608,6 +636,9 @@ export type RpcResponseEnvelope =
 export type HostEventEnvelope =
   | { event: 'focusFile'; path: string; repoRoot: string }
   | { event: 'openTab'; tab: 'diff' | 'log' | 'stash' | 'recovery'; repoRoot?: string; pathFilter?: string }
+  | { event: 'openCommitDiff'; target: CommitDiffTarget }
+  /** The Git Log selected another file, for a separate diff tab that follows it */
+  | { event: 'followCommitDiff'; target: CommitDiffTarget }
   /** With `filesOnly`, commits, branches and stashes are known to be unchanged */
   | { event: 'refreshRequested'; filesOnly?: boolean };
 

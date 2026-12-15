@@ -1,7 +1,7 @@
 # GitDesk — Progress & Architecture Handoff
 
-> **Current Version:** `0.8.0` (`main` branch)  
-> **Target:** JetBrains WebStorm / IntelliJ IDEA–grade Git suite natively inside **Antigravity IDE**, **VS Code**, **Cursor**, and **Windsurf** (~544 KB `.vsix`, zero JVM overhead, zero `.idea` clutter).  
+> **Current Version:** `0.8.6` (`main` branch)  
+> **Target:** JetBrains WebStorm / IntelliJ IDEA–grade Git suite natively inside **Antigravity IDE**, **VS Code**, **Cursor**, and **Windsurf** (~620 KB `.vsix`, zero JVM overhead, zero `.idea` clutter).  
 > **Checks:** `npm run typecheck`, `npm test` and `npm run build`, also run by CI on Linux, Windows and macOS.
 
 ---
@@ -67,6 +67,8 @@ src/
     │   ├── OperationBanner.tsx    # Active Merge/Rebase/Cherry-Pick/Revert Continue/Skip/Abort bar
     │   ├── CommitSidebar.tsx      # Changes tree, multi-select, right-click menu, Suggest, History, Commit box
     │   ├── ContextMenu.tsx        # Viewport-clamped JetBrains popup menu
+    │   ├── Splitter.tsx           # Draggable bar between panes; sizes saved in the `paneSizes` preference
+    │   ├── FloatingFrame.tsx      # Movable, resizable window floating over the page (the floating commit diff)
     │   ├── diff/
     │   │   ├── DiffWorkspace.tsx  # Diff header (vs Branch, WS mode, Blame, font size, Save/Revert)
     │   │   ├── SideBySideDiff.tsx # Dual CodeMirror 6 editors, synced scroll, Compartment Blame gutter
@@ -78,7 +80,7 @@ src/
     │   │   ├── ThreeWayMergeView.tsx # 3 synchronized CodeMirror editors + toolbar + binary/modify-delete handlers
     │   │   └── MergeBridge.tsx    # Left/Right SVG bridges with >> / << / ✕ buttons
     │   ├── log/
-    │   │   ├── GitLogWorkspace.tsx   # Virtualized swim-lane graph, filters, commit inspector, embedded diff drawer
+    │   │   ├── GitLogWorkspace.tsx   # Virtualized swim-lane graph, filters, commit inspector, embedded diff drawer (bottom or right, maximize, own tab), two-commit compare, resizable/hideable columns
     │   │   └── InteractiveRebaseModal.tsx # Drag-and-drop interactive rebase editor
     │   └── stash/
     │       └── StashWorkspace.tsx # Stash/Shelf creator, list, file browser, and diff preview
@@ -113,7 +115,7 @@ npm run package     # Package .vsix and copy automatically to ~/Downloads/
 
 ## 5. Open Work
 
-Done in 0.8.0: see `CHANGELOG.md`.
+Done in 0.8.0 to 0.8.6: see `CHANGELOG.md`.
 
 1. See whether loading language packs on demand makes `SideBySideDiff.js` (835 KB) noticeably smaller.
 2. Measure a repository with thousands of changed files before and after the refresh changes.

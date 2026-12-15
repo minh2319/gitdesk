@@ -404,6 +404,37 @@ export async function getCommitDetail(repoRoot: string, rawHash: string): Promis
   };
 }
 
+/**
+ * Compares two commits: the details of `rawTo`, with `rawFrom` as its only parent and the files
+ * that differ between the two, as if the commits in between were one.
+ */
+export async function getCommitRange(
+  repoRoot: string,
+  rawFrom: string,
+  rawTo: string,
+): Promise<CommitDetail> {
+  const from = assertSafeHash(rawFrom);
+  const to = assertSafeHash(rawTo);
+  const [detail, fromHash, nameStatusRes, numstatRes] = await Promise.all([
+    getCommitDetail(repoRoot, to),
+    runGit(repoRoot, ['rev-parse', '--verify', `${from}^{commit}`]),
+    runGit(repoRoot, ['diff', '--name-status', '-M', '-z', from, to]),
+    runGit(repoRoot, ['diff', '--numstat', '-M', '-z', from, to]),
+  ]);
+  const statsMap = parseNumstatZ(String(numstatRes.stdout ?? ''));
+  const files = parseNameStatusZ(String(nameStatusRes.stdout ?? '')).map((f) => {
+    const st = statsMap.get(f.path);
+    return {
+      path: f.path,
+      origPath: f.origPath,
+      status: f.status,
+      additions: st?.additions ?? 0,
+      deletions: st?.deletions ?? 0,
+    };
+  });
+  return { ...detail, parents: [String(fromHash.stdout).trim()], files, rangeFrom: String(fromHash.stdout).trim() };
+}
+
 async function readCommitFileBuffer(
   repoRoot: string,
   ref: string,

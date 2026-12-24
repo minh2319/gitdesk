@@ -26,6 +26,7 @@ import {
   PictureInPicture2,
   AppWindow,
   PanelBottom,
+  PanelLeft,
   PanelRight,
   RefreshCw,
   RotateCcw,
@@ -59,6 +60,7 @@ import { SideBySideDiff } from '../diff/SideBySideDiff';
 import { UnifiedDiff } from '../diff/UnifiedDiff';
 import { FloatingFrame } from '../FloatingFrame';
 import { paneStyle, Splitter, usePaneSize } from '../Splitter';
+import { RefsPane } from './RefsPane';
 import { InteractiveRebaseModal } from './InteractiveRebaseModal';
 
 const ROW_HEIGHT = 28;
@@ -240,6 +242,8 @@ export function GitLogWorkspace() {
   const setLogDiffPlacement = useRepoStore((s) => s.setLogDiffPlacement);
   const logHiddenColumns = useRepoStore((s) => s.logHiddenColumns);
   const toggleLogColumn = useRepoStore((s) => s.toggleLogColumn);
+  const logRefsHidden = useRepoStore((s) => s.logRefsHidden);
+  const toggleLogRefs = useRepoStore((s) => s.toggleLogRefs);
   const compareFromHash = useRepoStore((s) => s.compareFromHash);
   const followingGitLog = useRepoStore((s) => s.followingGitLog);
   const setFollowingGitLog = useRepoStore((s) => s.setFollowingGitLog);
@@ -258,6 +262,7 @@ export function GitLogWorkspace() {
   const columnWidths = Object.fromEntries(
     LOG_COLUMNS.map((c) => [`--dl-log-col-${c.id}`, `${paneSizes[`log.col.${c.id}`] ?? c.width}px`]),
   );
+  const refsPane = usePaneSize('log.refs');
   const inspectorPane = usePaneSize('log.inspector');
   const diffPane = usePaneSize('log.diff');
   const commitMessagePane = usePaneSize('log.commitMessage');
@@ -669,6 +674,16 @@ export function GitLogWorkspace() {
     >
       {/* IntelliJ-style Git Log Filter Bar */}
       <div className="dl-log-filters">
+        <button
+          type="button"
+          className={`dl-icon-btn dl-refs-toggle ${logRefsHidden ? '' : 'active'}`}
+          style={{ padding: '0 6px' }}
+          title={logRefsHidden ? 'Show branches and tags' : 'Hide branches and tags'}
+          aria-pressed={!logRefsHidden}
+          onClick={toggleLogRefs}
+        >
+          <PanelLeft size={14} />
+        </button>
         <div className="dl-filter-wrap" style={{ flex: 1.4, minWidth: 160 }}>
           <Search size={12} style={{ color: 'var(--jb-text-dim)', flexShrink: 0 }} />
           <input
@@ -702,6 +717,9 @@ export function GitLogWorkspace() {
             style={{ maxWidth: 190 }}
           >
             <option value="--all">All Branches</option>
+            {logQuery.branch?.startsWith('refs/tags/') && (
+              <option value={logQuery.branch}>{logQuery.branch.slice('refs/tags/'.length)}</option>
+            )}
             {localBranches.length > 0 && (
               <optgroup label="Local">
                 {localBranches.map((b) => (
@@ -819,6 +837,21 @@ export function GitLogWorkspace() {
               : undefined
           }
         >
+          {!logRefsHidden && (
+            <>
+              <div className="dl-refs-col" style={paneStyle(refsPane.size, 'width', 420)}>
+                <RefsPane />
+              </div>
+              <Splitter
+                pane={refsPane}
+                orientation="vertical"
+                min={130}
+                reserve={420}
+                label="Branches and tags"
+              />
+            </>
+          )}
+
           {/* Virtualized Swim-Lane Graph Table */}
           <div className="dl-log-table-col">
             <div

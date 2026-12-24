@@ -83,6 +83,7 @@ src/
     │   │   └── MergeBridge.tsx    # Left/Right SVG bridges with >> / << / ✕ buttons
     │   ├── log/
     │   │   ├── GitLogWorkspace.tsx   # Virtualized swim-lane graph, filters, commit inspector, embedded diff drawer (bottom or right, maximize, own tab), two-commit compare, resizable/hideable columns
+    │   │   ├── RefsPane.tsx           # Branches and tags beside the commit list; a click filters the log
     │   │   └── InteractiveRebaseModal.tsx # Drag-and-drop interactive rebase editor
     │   └── stash/
     │       └── StashWorkspace.tsx # Stash/Shelf creator, list, file browser, and diff preview

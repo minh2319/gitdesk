@@ -1748,6 +1748,120 @@ textarea {
   border-bottom: 1px solid var(--jb-border);
 }
 
+/* Branches and tags beside the commit list */
+.dl-refs-col {
+  width: 208px;
+  flex-shrink: 0;
+  display: flex;
+}
+
+.dl-refs-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--jb-chrome);
+  border: 1px solid var(--jb-border);
+  border-radius: var(--jb-radius-island);
+  overflow: hidden;
+}
+
+.dl-refs-head {
+  flex-shrink: 0;
+  padding: 6px;
+}
+
+.dl-refs-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 6px;
+  user-select: none;
+}
+
+.dl-ref-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 25px;
+  margin: 0 6px 1px;
+  padding: 0 8px;
+  border-radius: 5px;
+  color: var(--jb-text);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.dl-ref-row:hover {
+  background: var(--jb-hover);
+}
+
+.dl-ref-row:focus-visible {
+  outline: 1px solid var(--jb-accent);
+  outline-offset: -1px;
+}
+
+.dl-ref-row.section {
+  margin-top: 6px;
+  color: var(--jb-text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.dl-ref-row.current {
+  font-weight: 600;
+}
+
+.dl-ref-row.current .dl-ref-icon {
+  color: var(--jb-status-added);
+}
+
+.dl-ref-row.selected {
+  background: var(--jb-selection);
+  color: #ffffff;
+}
+
+:root[data-theme='light'] .dl-ref-row.selected {
+  color: var(--jb-text);
+}
+
+.dl-ref-icon {
+  flex-shrink: 0;
+  color: var(--jb-text-dim);
+}
+
+.dl-ref-icon.tag {
+  color: var(--jb-amber);
+}
+
+.dl-ref-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dl-ref-count,
+.dl-ref-more {
+  color: var(--jb-text-dim);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.dl-ref-more {
+  padding: 5px 14px;
+}
+
+/* A narrow editor column needs its width for the commits */
+@media (max-width: 760px) {
+  .dl-refs-toggle,
+  .dl-refs-col,
+  .dl-refs-col + .dl-splitter {
+    display: none;
+  }
+}
+
 .dl-log-table-col {
   flex: 1.45;
   min-width: 0;

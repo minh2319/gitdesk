@@ -53,7 +53,7 @@ import {
   restoreSnapshot,
   runWithSnapshot,
 } from '../git/gitSafety';
-import { createTag, deleteTag, getTagRemotes, pushTag } from '../git/gitTag';
+import { createTag, deleteTag, getTagRemotes, listTags, pushTag } from '../git/gitTag';
 import { checkCommit } from '../git/commitChecks';
 import {
   abortGitOperation,
@@ -214,6 +214,8 @@ async function handleRequest(request: WebviewRequest, adapters: RpcHostAdapters)
       return null;
     case 'getTagRemotes':
       return getTagRemotes(request.repoRoot);
+    case 'listTags':
+      return listTags(request.repoRoot);
     case 'pushTag':
       await pushTag(request.repoRoot, request.name, request.remote);
       return null;

@@ -1,17 +1,9 @@
-import {
-  Check,
-  GitBranch,
-  GitCompareArrows,
-  GitMerge,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Trash2,
-} from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { Check, MoreHorizontal, Plus } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import type { BranchListItem } from '../../shared/protocol';
 import { useActionStore } from '../store/actionStore';
 import { useRepoStore } from '../store/repoStore';
+import { branchMenuItems } from './BranchActions';
 import { ContextMenu, type ContextMenuItem } from './ContextMenu';
 
 export function BranchMenu({ onClose }: { onClose: () => void }) {
@@ -19,8 +11,7 @@ export function BranchMenu({ onClose }: { onClose: () => void }) {
   const loading = useRepoStore((s) => s.loadingBranches);
   const currentName = useRepoStore((s) => s.status?.branch.name);
   const createBranch = useRepoStore((s) => s.createBranch);
-  const { switchBranch, mergeBranch, rebaseBranch, deleteBranch, openDialog } =
-    useActionStore.getState();
+  const { switchBranch } = useActionStore.getState();
 
   const [filter, setFilter] = useState('');
   const [newName, setNewName] = useState('');
@@ -49,46 +40,7 @@ export function BranchMenu({ onClose }: { onClose: () => void }) {
   };
 
   const openMenu = (b: BranchListItem, x: number, y: number) => {
-    const item = (
-      id: string,
-      label: string,
-      icon: ReactNode,
-      run: () => void,
-      danger = false,
-    ): ContextMenuItem => ({
-      type: 'item',
-      id,
-      label,
-      icon,
-      danger,
-      onSelect: () => {
-        onClose();
-        run();
-      },
-    });
-    const items: ContextMenuItem[] = [];
-    if (!b.current) {
-      items.push(
-        item('switch', b.remote ? 'Check Out' : 'Switch', <GitBranch size={13} />, () => switchTo(b)),
-        { type: 'separator', id: 'sep-1' },
-        item('merge', `Merge into ${currentName}`, <GitMerge size={13} />, () => void mergeBranch(b.name)),
-        item('rebase', `Rebase ${currentName} onto This`, <GitCompareArrows size={13} />, () =>
-          void rebaseBranch(b.name),
-        ),
-      );
-    }
-    if (!b.remote) {
-      items.push(
-        ...(b.current ? [] : [{ type: 'separator' as const, id: 'sep-2' }]),
-        item('rename', 'Rename…', <Pencil size={13} />, () => openDialog({ kind: 'renameBranch', name: b.name })),
-      );
-      if (!b.current) {
-        items.push(
-          item('delete', 'Delete', <Trash2 size={13} />, () => void deleteBranch(b.name, false), true),
-        );
-      }
-    }
-    setMenu({ x, y, items });
+    setMenu({ x, y, items: branchMenuItems(b, currentName, onClose) });
   };
 
   return (

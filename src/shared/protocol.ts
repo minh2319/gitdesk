@@ -41,6 +41,8 @@ export interface Preferences {
   logDiffPlacement?: 'bottom' | 'right';
   /** Columns of the commit list the user hid */
   logHiddenColumns?: LogColumn[];
+  /** Whether the Git Log hides the branches and tags beside the commit list */
+  logRefsHidden?: boolean;
   /** Sizes in pixels of the panes the user dragged, by pane */
   paneSizes?: Record<string, number>;
 }
@@ -94,6 +96,15 @@ export interface PushTarget {
   remoteBranch: string;
   /** Force push, but only if the remote branch is still at this commit (empty: must not exist) */
   forceFrom?: string;
+}
+
+export interface TagListItem {
+  name: string;
+  /** The commit it is on */
+  hash: string;
+  date?: string;
+  /** First line of its message, or of the commit's when it has none */
+  subject?: string;
 }
 
 export interface TagRemotes {
@@ -500,6 +511,7 @@ export type WebviewRequest =
   | { type: 'createTag'; repoRoot: string; name: string; hash: string; message?: string }
   | { type: 'deleteTag'; repoRoot: string; name: string }
   | { type: 'getTagRemotes'; repoRoot: string }
+  | { type: 'listTags'; repoRoot: string }
   | { type: 'pushTag'; repoRoot: string; name: string; remote: string }
   | { type: 'fetch'; repoRoot: string }
   | { type: 'pull'; repoRoot: string; strategy?: PullStrategy }

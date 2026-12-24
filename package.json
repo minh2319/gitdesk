@@ -155,6 +155,10 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@codemirror/lang-cpp": "^6.0.3",
+    "@codemirror/lang-go": "^6.0.1",
+    "@codemirror/lang-java": "^6.0.3",
+    "@codemirror/legacy-modes": "^6.5.5",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@types/diff": "^7.0.0",
     "@types/node": "^22.10.0",

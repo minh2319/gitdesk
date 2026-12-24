@@ -143,6 +143,10 @@ export function createHostAdapters(options: {
       const absPath = await resolveSafeRepoPath(repoRoot, relPath);
       await vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(absPath));
     },
+    openExternal: async (url: string): Promise<void> => {
+      // As text: a Uri would be written out again with the "=" of its query encoded
+      await vscode.commands.executeCommand('vscode.open', url);
+    },
     revealSidebar: options.onRevealSidebar,
 
     openFolder: async (): Promise<void> => {

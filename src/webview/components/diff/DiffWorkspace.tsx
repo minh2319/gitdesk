@@ -14,6 +14,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { copyText } from '../../lib/copyText';
 import { formatBytes } from '../../lib/formatBytes';
 import { describeShortcut } from '../../lib/platform';
 import type { WhitespaceMode } from '../../../shared/protocol';
@@ -23,21 +24,6 @@ import { ThreeWayMergeView } from '../merge/ThreeWayMergeView';
 import { SideBySideDiff } from './SideBySideDiff';
 import { BinaryDiff } from './BinaryDiff';
 import { UnifiedDiff } from './UnifiedDiff';
-
-async function copyText(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const el = document.createElement('textarea');
-    el.value = text;
-    el.style.position = 'fixed';
-    el.style.opacity = '0';
-    document.body.appendChild(el);
-    el.select();
-    document.execCommand('copy');
-    document.body.removeChild(el);
-  }
-}
 
 export function DiffWorkspace() {
   const diffDoc = useRepoStore((s) => s.diffDoc);

@@ -16,6 +16,7 @@ import {
   GitCommitHorizontal,
   GitCompare,
   GitPullRequestArrow,
+  Link,
   Link2,
   Link2Off,
   ListOrdered,
@@ -50,10 +51,13 @@ import type {
   GitLogCommit,
   LogColumn,
   RebasePlanItem,
+  WebLinkTarget,
 } from '../../../shared/protocol';
+import { copyText } from '../../lib/copyText';
 import { describeShortcut } from '../../lib/platform';
 import { useActionStore } from '../../store/actionStore';
 import { useRepoStore } from '../../store/repoStore';
+import { AuthorBadge } from '../AuthorBadge';
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu';
 import { BinaryDiff } from '../diff/BinaryDiff';
 import { SideBySideDiff } from '../diff/SideBySideDiff';
@@ -68,7 +72,7 @@ const LANE_STEP = 14;
 const OVERSCAN = 14;
 
 const LOG_COLUMNS: { id: LogColumn; label: string; width: number; min: number }[] = [
-  { id: 'author', label: 'Author', width: 112, min: 50 },
+  { id: 'author', label: 'Author', width: 128, min: 50 },
   { id: 'date', label: 'Date', width: 96, min: 50 },
   { id: 'hash', label: 'Hash', width: 62, min: 44 },
 ];
@@ -129,21 +133,6 @@ const STATUS_LETTER: Record<DisplayStatus, string> = {
   untracked: '?',
   conflicted: '!',
 };
-
-async function copyText(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const el = document.createElement('textarea');
-    el.value = text;
-    el.style.position = 'fixed';
-    el.style.opacity = '0';
-    document.body.appendChild(el);
-    el.select();
-    document.execCommand('copy');
-    document.body.removeChild(el);
-  }
-}
 
 function laneX(lane: number): number {
   return 10 + lane * LANE_STEP;
@@ -225,6 +214,7 @@ export function GitLogWorkspace() {
   const logLoading = useRepoStore((s) => s.logLoading);
   const logQuery = useRepoStore((s) => s.logQuery);
   const branches = useRepoStore((s) => s.branches);
+  const webSite = useRepoStore((s) => s.webSite);
   const selectedCommitHash = useRepoStore((s) => s.selectedCommitHash);
   const commitDetail = useRepoStore((s) => s.commitDetail);
   const commitDetailLoading = useRepoStore((s) => s.commitDetailLoading);
@@ -281,7 +271,7 @@ export function GitLogWorkspace() {
   const closeCommitDiff = useRepoStore((s) => s.closeCommitDiff);
   const runCommitAction = useRepoStore((s) => s.runCommitAction);
   const createBranchAtCommit = useRepoStore((s) => s.createBranchAtCommit);
-  const { openDialog, openPushTagDialog, deleteTag } = useActionStore.getState();
+  const { openDialog, openPushTagDialog, deleteTag, openWebLink, copyWebLink } = useActionStore.getState();
   const saveCompareLocalContent = useRepoStore((s) => s.saveCompareLocalContent);
   const getRebasePlan = useRepoStore((s) => s.getRebasePlan);
   const runInteractiveRebase = useRepoStore((s) => s.runInteractiveRebase);
@@ -392,6 +382,27 @@ export function GitLogWorkspace() {
       showToast('error', `Could not load rebase plan: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
+
+  const webMenuItems = (target: WebLinkTarget): ContextMenuItem[] =>
+    webSite
+      ? [
+          { type: 'separator', id: 'sep-web' },
+          {
+            type: 'item',
+            id: 'open-web',
+            label: `Open on ${webSite.name}`,
+            icon: <ExternalLink size={13} />,
+            onSelect: () => void openWebLink(target),
+          },
+          {
+            type: 'item',
+            id: 'copy-web',
+            label: `Copy ${webSite.name} Link`,
+            icon: <Link size={13} />,
+            onSelect: () => void copyWebLink(target),
+          },
+        ]
+      : [];
 
   const openCommitContextMenu = (commit: GitLogCommit, x: number, y: number) => {
     const items: ContextMenuItem[] = [
@@ -531,6 +542,7 @@ export function GitLogWorkspace() {
           void copyText(commit.subject).then(() => showToast('info', 'Copied commit subject'));
         },
       },
+      ...webMenuItems({ kind: 'commit', hash: commit.hash }),
     ];
     setContextMenu({ x, y, items });
   };
@@ -561,6 +573,10 @@ export function GitLogWorkspace() {
           void copyText(file.path).then(() => showToast('info', 'Copied relative path'));
         },
       },
+      // The commit no longer holds a file that it deletes
+      ...(commitDetail && file.status !== 'deleted'
+        ? webMenuItems({ kind: 'file', hash: commitDetail.hash, path: file.path })
+        : []),
     ];
     setContextMenu({ x, y, items });
   };
@@ -958,7 +974,8 @@ export function GitLogWorkspace() {
                         {shownColumns.map((c) =>
                           c.id === 'author' ? (
                             <span key={c.id} className="dl-log-col-author" title={commit.authorName}>
-                              {commit.authorName}
+                              <AuthorBadge name={commit.authorName} />
+                              <span className="dl-author-name">{commit.authorName}</span>
                             </span>
                           ) : c.id === 'date' ? (
                             <span key={c.id} className="dl-log-col-date" title={commit.dateIso}>
@@ -1049,6 +1066,7 @@ export function GitLogWorkspace() {
                   )}
                   <div className="dl-commit-meta-row">
                     <span>
+                      <AuthorBadge name={commitDetail.authorName} large />
                       <strong>{commitDetail.authorName}</strong>{' '}
                       <span style={{ color: 'var(--jb-text-dim)' }}>
                         &lt;{commitDetail.authorEmail}&gt;
@@ -1059,19 +1077,31 @@ export function GitLogWorkspace() {
                     </span>
                   </div>
                   <div className="dl-commit-meta-row" style={{ marginTop: 4 }}>
-                    <button
-                      type="button"
-                      className="dl-hash-pill"
-                      title="Copy full commit SHA"
-                      onClick={() =>
-                        void copyText(commitDetail.hash).then(() =>
-                          showToast('info', `Copied ${commitDetail.shortHash}`),
-                        )
-                      }
-                    >
-                      <Copy size={11} />
-                      <span>{commitDetail.shortHash}</span>
-                    </button>
+                    <span className="dl-hash-group">
+                      <button
+                        type="button"
+                        className="dl-hash-pill"
+                        title="Copy full commit SHA"
+                        onClick={() =>
+                          void copyText(commitDetail.hash).then(() =>
+                            showToast('info', `Copied ${commitDetail.shortHash}`),
+                          )
+                        }
+                      >
+                        <Copy size={11} />
+                        <span>{commitDetail.shortHash}</span>
+                      </button>
+                      {webSite && !commitDetail.rangeFrom && (
+                        <button
+                          type="button"
+                          className="dl-icon-btn"
+                          title={`Open this commit on ${webSite.name}`}
+                          onClick={() => void openWebLink({ kind: 'commit', hash: commitDetail.hash })}
+                        >
+                          <ExternalLink size={12} />
+                        </button>
+                      )}
+                    </span>
                     {commitDetail.parents.length > 0 && (
                       <span className="dl-parents-row">
                         Parents:{' '}

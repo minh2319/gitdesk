@@ -36,6 +36,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { copyText } from '../lib/copyText';
 import { describeShortcut, fileManagerLabel } from '../lib/platform';
 import type { DiscardTarget, DisplayStatus, FileChange } from '../../shared/protocol';
 import {
@@ -112,21 +113,6 @@ function FileKindIcon({ name }: { name: string }) {
 
 function isStagedFile(f: FileChange): boolean {
   return f.stageState === 'staged' || f.stageState === 'partial';
-}
-
-async function copyText(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    const el = document.createElement('textarea');
-    el.value = text;
-    el.style.position = 'fixed';
-    el.style.opacity = '0';
-    document.body.appendChild(el);
-    el.select();
-    document.execCommand('copy');
-    document.body.removeChild(el);
-  }
 }
 
 interface ConfirmDiscardState {

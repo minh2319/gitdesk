@@ -23,6 +23,7 @@ import type {
   RepoInfo,
   RepoStatus,
   TagListItem,
+  WebSite,
   WhitespaceMode,
 } from '../../shared/protocol';
 import { committedRange } from '../../shared/linePatch';
@@ -94,6 +95,8 @@ interface RepoStoreState {
 
   branches: BranchListItem[];
   tags: TagListItem[];
+  /** Null while it is not known, and for a repository that is on no site we know */
+  webSite: WebSite | null;
   loadingBranches: boolean;
   recentCommitMessages: string[];
   remoteBusy: 'fetch' | 'pull' | 'push' | null;
@@ -180,6 +183,7 @@ interface RepoStoreState {
   setThemePreference: (pref: ThemePreference) => void;
   loadBranches: () => Promise<void>;
   loadTags: () => Promise<void>;
+  loadWebSite: () => Promise<void>;
   loadRecentCommitMessages: () => Promise<void>;
   suggestCommitMessage: () => Promise<void>;
   createBranch: (name: string) => Promise<boolean>;
@@ -450,6 +454,7 @@ export function resetRepoStoreForTest(): void {
     error: null,
     branches: [],
     tags: [],
+    webSite: null,
     loadingBranches: false,
     recentCommitMessages: [],
     remoteBusy: null,
@@ -874,6 +879,7 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
 
     branches: [],
     tags: [],
+    webSite: null,
     loadingBranches: false,
     recentCommitMessages: [],
     remoteBusy: null,
@@ -1075,6 +1081,7 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         amend: false,
         branches: [],
         tags: [],
+        webSite: null,
         recentCommitMessages: [],
         expandedFoldIds: [],
         compareBranch: null,
@@ -1596,6 +1603,7 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         return;
       }
       set({ loadingBranches: true });
+      void get().loadWebSite();
       try {
         const branches = await getBridge().listBranches(repoRoot);
         if (get().activeRepoRoot === repoRoot) {
@@ -1629,6 +1637,20 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         if (shown.startsWith('refs/tags/') && !tags.some((t) => `refs/tags/${t.name}` === shown)) {
           get().setLogQuery({ branch: '--all' });
         }
+      }
+    },
+
+    loadWebSite: async () => {
+      const repoRoot = get().activeRepoRoot;
+      if (!repoRoot) {
+        return;
+      }
+      // Without it the menus only lack the items that open a page
+      const webSite = await getBridge()
+        .request<WebSite | null>({ type: 'getWebSite', repoRoot })
+        .catch(() => null);
+      if (get().activeRepoRoot === repoRoot) {
+        set({ webSite });
       }
     },
 

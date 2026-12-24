@@ -1,7 +1,8 @@
-import { GitBranch, GitCompareArrows, GitMerge, Pencil, Trash2 } from 'lucide-react';
+import { ExternalLink, GitBranch, GitCompareArrows, GitMerge, GitPullRequestArrow, Pencil, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { BranchListItem } from '../../shared/protocol';
 import { useActionStore } from '../store/actionStore';
+import { useRepoStore } from '../store/repoStore';
 import type { ContextMenuItem } from './ContextMenu';
 
 /** What can be done with a branch, the same wherever it is listed */
@@ -10,7 +11,9 @@ export function branchMenuItems(
   currentName: string | undefined,
   beforeRun: () => void = () => undefined,
 ): ContextMenuItem[] {
-  const { switchBranch, mergeBranch, rebaseBranch, deleteBranch, openDialog } = useActionStore.getState();
+  const { switchBranch, mergeBranch, rebaseBranch, deleteBranch, openDialog, openWebLink } =
+    useActionStore.getState();
+  const { webSite } = useRepoStore.getState();
   const item = (
     id: string,
     label: string,
@@ -49,6 +52,19 @@ export function branchMenuItems(
     if (!b.current) {
       items.push(item('delete', 'Delete', <Trash2 size={13} />, () => void deleteBranch(b.name, false), true));
     }
+  }
+  if (webSite && (!b.remote || b.name.startsWith(`${webSite.remote}/`))) {
+    const target = { name: b.name, isRemote: b.remote };
+    const request = webSite.name === 'GitLab' ? 'Merge Request' : 'Pull Request';
+    items.push(
+      { type: 'separator', id: 'sep-web' },
+      item('new-request', `New ${request} on ${webSite.name}…`, <GitPullRequestArrow size={13} />, () =>
+        void openWebLink({ kind: 'newRequest', ...target }),
+      ),
+      item('open-web', `Open on ${webSite.name}`, <ExternalLink size={13} />, () =>
+        void openWebLink({ kind: 'branch', ...target }),
+      ),
+    );
   }
   return items;
 }

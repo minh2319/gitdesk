@@ -13,8 +13,10 @@ import type {
   RebaseRunResult,
   SnapshotEntry,
   TagRemotes,
+  WebLinkTarget,
   WhitespaceMode,
 } from '../../shared/protocol';
+import { copyText } from '../lib/copyText';
 import { describeShortcut } from '../lib/platform';
 import { formatError, getBridge, useRepoStore, type UndoOffer } from './repoStore';
 
@@ -68,6 +70,8 @@ interface ActionStoreState {
   /** Asks where to push the tag: others see it at once, and it may start a release */
   openPushTagDialog: (name: string) => Promise<void>;
   pushTag: (name: string, remote: string) => Promise<void>;
+  openWebLink: (target: WebLinkTarget) => Promise<void>;
+  copyWebLink: (target: WebLinkTarget) => Promise<void>;
   /** Looks up which commits the selected lines belong to and asks which one to change */
   openFixupDialog: (selection: LineSelection) => Promise<void>;
   fixup: (change: FixupChange, target: FixupTarget) => Promise<void>;
@@ -103,6 +107,20 @@ export const useActionStore = create<ActionStoreState>((set, get) => {
     if (result.status === 'conflict' && conflict && repo().surface === 'diff') {
       repo().setActiveTab('diff');
       await repo().requestSelectFile(conflict.path);
+    }
+  }
+
+  /** Changes nothing in the repository, so nothing has to be read again */
+  async function withWebLink(action: (repoRoot: string) => Promise<unknown>): Promise<void> {
+    const repoRoot = repo().activeRepoRoot;
+    if (!repoRoot) {
+      return;
+    }
+    try {
+      await action(repoRoot);
+    } catch (err) {
+      const { text, detail } = formatError(err);
+      repo().showToast('error', text, detail === text ? undefined : detail);
     }
   }
 
@@ -305,6 +323,17 @@ export const useActionStore = create<ActionStoreState>((set, get) => {
         await getBridge().request({ type: 'pushTag', repoRoot, name, remote });
         set({ dialog: null });
         repo().showToast('success', `Pushed tag ${name} to ${remote}`);
+      });
+    },
+
+    openWebLink: async (target) => {
+      await withWebLink((repoRoot) => getBridge().request({ type: 'openWebLink', repoRoot, target }));
+    },
+
+    copyWebLink: async (target) => {
+      await withWebLink(async (repoRoot) => {
+        await copyText(await getBridge().request<string>({ type: 'getWebLink', repoRoot, target }));
+        repo().showToast('info', 'Copied link');
       });
     },
 

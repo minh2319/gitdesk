@@ -45,6 +45,7 @@ src/
 │   │   ├── gitRebase.ts           # Rebase plan loader & non-interactive GIT_SEQUENCE_EDITOR/GIT_EDITOR runner
 │   │   ├── gitFixup.ts            # Moves selected lines into an older commit, built from new objects (no rebase, files untouched)
 │   │   ├── gitTag.ts              # Create, delete and push tags
+│   │   ├── webLinks.ts            # Pages of commits, files and branches on GitHub, GitLab and Bitbucket
 │   │   ├── gitBlame.ts            # git blame --line-porcelain parser & heat-map buckets
 │   │   ├── commitSuggest.ts       # 2-tier commit message generator (vscode.lm + local heuristic)
 │   │   └── repoWatcher.ts         # Native fs.watch on .git/HEAD, .git/index, refs
@@ -68,6 +69,7 @@ src/
     │   ├── FastTooltip.tsx        # Shows any `title` as a tooltip after 300 ms instead of the webview's ~1 s
     │   ├── OperationBanner.tsx    # Active Merge/Rebase/Cherry-Pick/Revert Continue/Skip/Abort bar
     │   ├── CommitSidebar.tsx      # Changes tree (line counts, file-kind icons, indent guides, hover actions), multi-select, right-click menu, Suggest, History, resizable Commit box
+    │   ├── AuthorBadge.tsx        # Coloured circle with the initials of an author
     │   ├── ContextMenu.tsx        # Viewport-clamped JetBrains popup menu
     │   ├── Splitter.tsx           # Draggable bar between panes; sizes saved in the `paneSizes` preference
     │   ├── FloatingFrame.tsx      # Movable, resizable window floating over the page (the floating commit diff)

@@ -155,6 +155,8 @@
 :root[data-theme='light'] .dl-tree-row.selected .dl-status-letter,
 :root[data-theme='light'] .dl-tree-row.selected .dl-count-badge,
 :root[data-theme='light'] .dl-tree-row.selected .dl-row-menu-btn,
+:root[data-theme='light'] .dl-tree-row.selected .dl-included-count,
+:root[data-theme='light'] .dl-tree-row.selected .dl-row-count,
 :root[data-theme='light'] .dl-tree-row.selected svg,
 :root[data-theme='light'] .dl-log-row.selected .dl-log-subject,
 :root[data-theme='light'] .dl-log-row.selected .dl-log-col-author,
@@ -833,7 +835,7 @@ textarea {
   display: none;
 }
 
-.dl-tree-row.selected .dl-line-stats span,
+:root:not([data-theme='light']) .dl-tree-row.selected .dl-line-stats span,
 .dl-tree-row.selected .dl-included-count,
 .dl-tree-row.selected .dl-row-count {
   color: #ffffff;
@@ -2102,13 +2104,45 @@ textarea {
 }
 
 .dl-log-col-author {
-  width: var(--dl-log-col-author, 112px);
+  width: var(--dl-log-col-author, 128px);
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 11.5px;
   color: var(--jb-text-muted);
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.dl-author-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* White on these is readable at every hue, in both themes */
+.dl-author-badge {
+  flex-shrink: 0;
+  display: inline-block;
+  width: 17px;
+  height: 17px;
+  text-align: center;
+  border-radius: 50%;
+  background: hsl(var(--dl-author-hue, 0) 42% 33%);
+  color: #ffffff;
+  font-size: 8.5px;
+  font-weight: 600;
+  line-height: 17px;
+}
+
+.dl-author-badge.large {
+  width: 22px;
+  height: 22px;
+  line-height: 22px;
+  margin-right: 7px;
+  font-size: 10px;
+  vertical-align: middle;
 }
 
 .dl-log-col-date {
@@ -2189,6 +2223,12 @@ textarea {
   font-size: 11.5px;
   color: var(--jb-text-muted);
   flex-wrap: wrap;
+}
+
+.dl-hash-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .dl-hash-pill {

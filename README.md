@@ -63,10 +63,11 @@ Arrange it the way you like: drag the bars between panes, put the diff below or 
 | **Commit** | Tick files, single changes or single lines, and see how many lines each adds and removes. Amend, push, reuse earlier messages, or get one suggested; press **Suggest** again for a different one. Drag the bar above the message to make it taller. |
 | **Changelists** | Keep work apart in named lists, each with its own message, and commit one at a time. |
 | **Checks** | A warning before you commit conflict markers, debugger statements and similar leftovers. |
-| **Diff** | Side by side or unified, with syntax colours, changed words, folding and blame. Edit the right side directly. Images show side by side, or one over the other with a line to drag or a fade between them. |
+| **Diff** | Side by side or unified, with syntax colours for some 30 languages, changed words, folding and blame. Edit the right side directly. Images show side by side, or one over the other with a line to drag or a fade between them. |
 | **Compare** | Any file with any branch, or an old commit with your local copy. |
 | **Rewrite** | Interactive rebase by drag and drop, cherry-pick, revert and reset. |
 | **Tags** | Right-click a commit in the Git Log to tag it, with or without a message, and right-click a tagged commit to push or delete the tag. Deleting one can be undone. |
+| **On the web** | Open a commit, a file in it or a branch on GitHub, GitLab or Bitbucket, copy its link, or start a pull request from a branch: right-click it in the Git Log. |
 | **Stash** | See what is inside each stash before you apply it. |
 | **Layout** | Resize every pane of the Git Log, Stash and Recovery tabs by dragging; double-click a bar to reset it. |
 | **Look** | Dark and light themes that follow your editor. |

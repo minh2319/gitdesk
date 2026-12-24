@@ -98,6 +98,18 @@ export interface PushTarget {
   forceFrom?: string;
 }
 
+/** Where the repository can be seen in a browser */
+export interface WebSite {
+  name: 'GitHub' | 'GitLab' | 'Bitbucket';
+  remote: string;
+}
+
+export type WebLinkTarget =
+  | { kind: 'commit'; hash: string }
+  | { kind: 'file'; hash: string; path: string }
+  /** `newRequest` is the page that opens a pull request (GitLab: merge request) from the branch */
+  | { kind: 'branch' | 'newRequest'; name: string; isRemote: boolean };
+
 export interface TagListItem {
   name: string;
   /** The commit it is on */
@@ -514,6 +526,9 @@ export type WebviewRequest =
   | { type: 'createTag'; repoRoot: string; name: string; hash: string; message?: string }
   | { type: 'deleteTag'; repoRoot: string; name: string }
   | { type: 'getTagRemotes'; repoRoot: string }
+  | { type: 'getWebSite'; repoRoot: string }
+  | { type: 'getWebLink'; repoRoot: string; target: WebLinkTarget }
+  | { type: 'openWebLink'; repoRoot: string; target: WebLinkTarget }
   | { type: 'listTags'; repoRoot: string }
   | { type: 'pushTag'; repoRoot: string; name: string; remote: string }
   | { type: 'fetch'; repoRoot: string }

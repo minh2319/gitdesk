@@ -75,6 +75,7 @@ src/
     │   │   ├── DiffWorkspace.tsx  # Diff header (vs Branch, WS mode, Blame, font size, Save/Revert)
     │   │   ├── SideBySideDiff.tsx # Dual CodeMirror 6 editors, synced scroll, Compartment Blame gutter
     │   │   ├── UnifiedDiff.tsx    # Unified diff: blame, staging, revert; draws only rows in view
+    │   │   ├── BinaryDiff.tsx     # Files that are not text: images side by side, swipe or fade; other files by size
     │   │   ├── DiffBridge.tsx     # Center curved SVG ribbons + per-hunk stage checkbox & revert pill
     │   │   ├── OverviewRuler.tsx  # Right-edge clickable hunk scrollbar ruler
     │   │   └── cmExtensions.ts    # Theme-reactive CodeMirror styles, diff/merge decorations, Blame gutter

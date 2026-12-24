@@ -22,6 +22,7 @@ import {
   resolveSafeRepoPath,
   runGit,
 } from './gitRunner';
+import { binaryDiff } from './gitBinary';
 import { hasUnsupportedEncoding, isBinaryBuffer } from './gitStatus';
 
 export function parseDecorateFullRefs(raw: string): GitRefBadge[] {
@@ -470,19 +471,7 @@ export async function loadCommitFileDiff(
   ]);
 
   if (isBinaryBuffer(leftBuf) || isBinaryBuffer(rightBuf)) {
-    return {
-      path: relPath,
-      origPath,
-      kind: 'binary',
-      leftContent: '',
-      rightContent: '',
-      leftSize: leftBuf.length,
-      rightSize: rightBuf.length,
-      hunks: [],
-      wordDiffSkipped: true,
-      lineEnding: '\n',
-      editable: false,
-    };
+    return binaryDiff(relPath, origPath, leftBuf, rightBuf);
   }
 
   return computeDiff(leftBuf.toString('utf8'), rightBuf.toString('utf8'), {
@@ -518,18 +507,7 @@ export async function loadCompareWithLocalDiff(
   ]);
 
   if (isBinaryBuffer(leftBuf) || isBinaryBuffer(working.buf)) {
-    return {
-      path: relPath,
-      kind: 'binary',
-      leftContent: '',
-      rightContent: '',
-      leftSize: leftBuf.length,
-      rightSize: working.buf.length,
-      hunks: [],
-      wordDiffSkipped: true,
-      lineEnding: '\n',
-      editable: false,
-    };
+    return binaryDiff(relPath, undefined, leftBuf, working.buf);
   }
 
   const unsupportedEncoding = hasUnsupportedEncoding(leftBuf, working.buf);
@@ -569,18 +547,7 @@ export async function loadCompareWithBranchDiff(
   ]);
 
   if (isBinaryBuffer(leftBuf) || isBinaryBuffer(working.buf)) {
-    return {
-      path: relPath,
-      kind: 'binary',
-      leftContent: '',
-      rightContent: '',
-      leftSize: leftBuf.length,
-      rightSize: working.buf.length,
-      hunks: [],
-      wordDiffSkipped: true,
-      lineEnding: '\n',
-      editable: false,
-    };
+    return binaryDiff(relPath, undefined, leftBuf, working.buf);
   }
 
   const unsupportedEncoding = hasUnsupportedEncoding(leftBuf, working.buf);

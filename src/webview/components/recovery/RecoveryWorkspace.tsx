@@ -1,8 +1,9 @@
-import { FileArchive, FileDiff, GitBranch, History, Plus, RotateCcw, Undo2 } from 'lucide-react';
+import { FileDiff, GitBranch, History, Plus, RotateCcw, Undo2 } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { CommitFileChange, SnapshotEntry } from '../../../shared/protocol';
 import { useActionStore } from '../../store/actionStore';
 import { useRepoStore } from '../../store/repoStore';
+import { BinaryDiff } from '../diff/BinaryDiff';
 import { SideBySideDiff } from '../diff/SideBySideDiff';
 import { paneStyle, Splitter, usePaneSize } from '../Splitter';
 
@@ -193,12 +194,11 @@ export function RecoveryWorkspace() {
               style={filesPane.size !== undefined ? { flex: '1 1 0' } : undefined}
             >
               {!diffDoc ? null : diffDoc.kind === 'binary' ? (
-                <div className="dl-center-state">
-                  <FileArchive size={28} style={{ color: 'var(--jb-text-dim)' }} />
-                  <p>
-                    Binary file ({diffDoc.leftSize} B then, {diffDoc.rightSize} B now)
-                  </p>
-                </div>
+                <BinaryDiff
+                  diffDoc={diffDoc}
+                  leftLabel="Saved then"
+                  rightLabel="Now"
+                />
               ) : (
                 <>
                   <div className="dl-log-diff-bar">

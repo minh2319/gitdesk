@@ -5,7 +5,6 @@ import {
   Check,
   Columns2,
   Copy,
-  FileArchive,
   FoldVertical,
   Loader2,
   RotateCcw,
@@ -15,23 +14,15 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { formatBytes } from '../../lib/formatBytes';
 import { describeShortcut } from '../../lib/platform';
 import type { WhitespaceMode } from '../../../shared/protocol';
 import { useActionStore } from '../../store/actionStore';
 import { useRepoStore } from '../../store/repoStore';
 import { ThreeWayMergeView } from '../merge/ThreeWayMergeView';
 import { SideBySideDiff } from './SideBySideDiff';
+import { BinaryDiff } from './BinaryDiff';
 import { UnifiedDiff } from './UnifiedDiff';
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
 
 async function copyText(text: string): Promise<void> {
   try {
@@ -384,14 +375,11 @@ export function DiffWorkspace() {
       )}
 
       {diffDoc.kind === 'binary' ? (
-        <div className="dl-center-state">
-          <FileArchive size={36} style={{ color: 'var(--jb-text-dim)' }} />
-          <h3>Binary file</h3>
-          <p>
-            HEAD: {formatBytes(diffDoc.leftSize)} &nbsp;•&nbsp; Working Tree:{' '}
-            {formatBytes(diffDoc.rightSize)}
-          </p>
-        </div>
+        <BinaryDiff
+          diffDoc={diffDoc}
+          leftLabel={compareBranch ? `Branch: ${compareBranch}` : 'HEAD'}
+          rightLabel="Working Tree"
+        />
       ) : viewMode === 'sideBySide' ? (
         <SideBySideDiff
           diffDoc={diffDoc}

@@ -21,6 +21,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { formatBytes } from '../../lib/formatBytes';
 import { describeShortcut } from '../../lib/platform';
 import {
   acceptAllFromSide,
@@ -50,16 +51,6 @@ import {
 import { MergeBridge, type VisibleMergeRibbon } from './MergeBridge';
 
 const MERGE_BRIDGE_WIDTH = 48;
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
-  }
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
 
 function conflictCodeLabel(code: string): string {
   switch (code) {

@@ -6,6 +6,7 @@ import type {
   RebaseRunResult,
   WhitespaceMode,
 } from '../../shared/protocol';
+import { binaryDiff } from './gitBinary';
 import { GitError, LITERAL_PATHS, resolveSafeRepoPath, runGit } from './gitRunner';
 import { parseNameStatusZ, parseNumstatZ } from './gitLog';
 import { hasUnsupportedEncoding, isBinaryBuffer } from './gitStatus';
@@ -181,19 +182,7 @@ export async function loadStashFileDiff(
 
   const leftBuf = leftObj.buf;
   if (isBinaryBuffer(leftBuf) || isBinaryBuffer(rightBuf)) {
-    return {
-      path: relPath,
-      origPath,
-      kind: 'binary',
-      leftContent: '',
-      rightContent: '',
-      leftSize: leftBuf.length,
-      rightSize: rightBuf.length,
-      hunks: [],
-      wordDiffSkipped: true,
-      lineEnding: '\n',
-      editable: false,
-    };
+    return binaryDiff(relPath, origPath, leftBuf, rightBuf);
   }
 
   const doc = computeDiff(leftBuf.toString('utf8'), rightBuf.toString('utf8'), {

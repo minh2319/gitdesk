@@ -230,6 +230,9 @@ export interface DiffDocument {
   indexContent?: string;
   leftSize: number;
   rightSize: number;
+  /** Data URIs, when the file is an image; the side it does not exist on has none */
+  leftImage?: string;
+  rightImage?: string;
   hunks: DiffHunk[];
   wordDiffSkipped: boolean;
   lineEnding: '\n' | '\r\n';

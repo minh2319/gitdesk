@@ -3,7 +3,6 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
-  FileArchive,
   FileDiff,
   FoldVertical,
   GitBranch,
@@ -17,6 +16,7 @@ import {
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { DisplayStatus, GitStashEntry } from '../../../shared/protocol';
 import { useRepoStore } from '../../store/repoStore';
+import { BinaryDiff } from '../diff/BinaryDiff';
 import { SideBySideDiff } from '../diff/SideBySideDiff';
 import { paneStyle, Splitter, usePaneSize } from '../Splitter';
 
@@ -331,10 +331,11 @@ export function StashWorkspace() {
                   <p>Select a file above to inspect its stashed diff.</p>
                 </div>
               ) : stashDiffDoc.kind === 'binary' ? (
-                <div className="dl-center-state">
-                  <FileArchive size={28} style={{ color: 'var(--jb-text-dim)' }} />
-                  <p>Binary file ({stashDiffDoc.leftSize} B → {stashDiffDoc.rightSize} B)</p>
-                </div>
+                <BinaryDiff
+                  diffDoc={stashDiffDoc}
+                  leftLabel={`Base (${selectedEntry.ref}^1)`}
+                  rightLabel={`Stashed (${selectedEntry.ref})`}
+                />
               ) : (
                 <SideBySideDiff
                   diffDoc={stashDiffDoc}

@@ -8,7 +8,6 @@ import {
   Code,
   Copy,
   ExternalLink,
-  FileArchive,
   FileCode2,
   History,
   FileDiff,
@@ -56,6 +55,7 @@ import { describeShortcut } from '../../lib/platform';
 import { useActionStore } from '../../store/actionStore';
 import { useRepoStore } from '../../store/repoStore';
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu';
+import { BinaryDiff } from '../diff/BinaryDiff';
 import { SideBySideDiff } from '../diff/SideBySideDiff';
 import { UnifiedDiff } from '../diff/UnifiedDiff';
 import { FloatingFrame } from '../FloatingFrame';
@@ -258,6 +258,13 @@ export function GitLogWorkspace() {
   const [floating, setFloating] = useState(false);
   const hasDiff = Boolean(selectedCommitFile && commitDetail);
   const dockedDiff = hasDiff && !floating;
+  const isLocalDiff = commitDiffMode === 'compareLocal';
+  const leftDiffLabel = isLocalDiff
+    ? `Commit ${commitDetail?.shortHash}`
+    : commitDetail?.parents[0]
+      ? `Parent ${commitDetail.parents[0].slice(0, 7)}`
+      : 'Empty (Initial Commit)';
+  const rightDiffLabel = isLocalDiff ? 'Working Tree (Local)' : `Commit ${commitDetail?.shortHash}`;
   const shownColumns = LOG_COLUMNS.filter((c) => !logHiddenColumns.includes(c.id));
   const columnWidths = Object.fromEntries(
     LOG_COLUMNS.map((c) => [`--dl-log-col-${c.id}`, `${paneSizes[`log.col.${c.id}`] ?? c.width}px`]),
@@ -1421,10 +1428,7 @@ export function GitLogWorkspace() {
                 <Loader2 size={16} className="dl-spin" />
               </div>
             ) : !commitDiffDoc ? null : commitDiffDoc.kind === 'binary' ? (
-              <div className="dl-center-state">
-                <FileArchive size={28} style={{ color: 'var(--jb-text-dim)' }} />
-                <p>Binary file ({commitDiffDoc.leftSize} B → {commitDiffDoc.rightSize} B)</p>
-              </div>
+              <BinaryDiff diffDoc={commitDiffDoc} leftLabel={leftDiffLabel} rightLabel={rightDiffLabel} />
             ) : viewMode === 'unified' ? (
               <UnifiedDiff
                 diffDoc={commitDiffDoc}
@@ -1455,18 +1459,8 @@ export function GitLogWorkspace() {
                 collapseUnchanged={diffCollapse}
                 expandedFoldIds={diffExpandedFolds}
                 codeFontSize={codeFontSize}
-                leftHeaderLabel={
-                  commitDiffMode === 'compareLocal'
-                    ? `Commit ${commitDetail.shortHash}`
-                    : commitDetail.parents[0]
-                      ? `Parent ${commitDetail.parents[0].slice(0, 7)}`
-                      : 'Empty (Initial Commit)'
-                }
-                rightHeaderLabel={
-                  commitDiffMode === 'compareLocal'
-                    ? 'Working Tree (Local)'
-                    : `Commit ${commitDetail.shortHash}`
-                }
+                leftHeaderLabel={leftDiffLabel}
+                rightHeaderLabel={rightDiffLabel}
                 onEditStart={markCompareDirty}
                 onChangeRightContent={setCompareDraft}
                 onSave={() => void saveCompareLocalContent()}

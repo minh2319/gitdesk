@@ -41,6 +41,8 @@ export interface Preferences {
   logDiffPlacement?: 'bottom' | 'right';
   /** Columns of the commit list the user hid */
   logHiddenColumns?: LogColumn[];
+  /** Whether the Git Log hides the branches and tags beside the commit list */
+  logRefsHidden?: boolean;
   /** Sizes in pixels of the panes the user dragged, by pane */
   paneSizes?: Record<string, number>;
 }
@@ -94,6 +96,27 @@ export interface PushTarget {
   remoteBranch: string;
   /** Force push, but only if the remote branch is still at this commit (empty: must not exist) */
   forceFrom?: string;
+}
+
+/** Where the repository can be seen in a browser */
+export interface WebSite {
+  name: 'GitHub' | 'GitLab' | 'Bitbucket';
+  remote: string;
+}
+
+export type WebLinkTarget =
+  | { kind: 'commit'; hash: string }
+  | { kind: 'file'; hash: string; path: string }
+  /** `newRequest` is the page that opens a pull request (GitLab: merge request) from the branch */
+  | { kind: 'branch' | 'newRequest'; name: string; isRemote: boolean };
+
+export interface TagListItem {
+  name: string;
+  /** The commit it is on */
+  hash: string;
+  date?: string;
+  /** First line of its message, or of the commit's when it has none */
+  subject?: string;
 }
 
 export interface TagRemotes {
@@ -219,6 +242,9 @@ export interface DiffDocument {
   indexContent?: string;
   leftSize: number;
   rightSize: number;
+  /** Data URIs, when the file is an image; the side it does not exist on has none */
+  leftImage?: string;
+  rightImage?: string;
   hunks: DiffHunk[];
   wordDiffSkipped: boolean;
   lineEnding: '\n' | '\r\n';
@@ -500,6 +526,10 @@ export type WebviewRequest =
   | { type: 'createTag'; repoRoot: string; name: string; hash: string; message?: string }
   | { type: 'deleteTag'; repoRoot: string; name: string }
   | { type: 'getTagRemotes'; repoRoot: string }
+  | { type: 'getWebSite'; repoRoot: string }
+  | { type: 'getWebLink'; repoRoot: string; target: WebLinkTarget }
+  | { type: 'openWebLink'; repoRoot: string; target: WebLinkTarget }
+  | { type: 'listTags'; repoRoot: string }
   | { type: 'pushTag'; repoRoot: string; name: string; remote: string }
   | { type: 'fetch'; repoRoot: string }
   | { type: 'pull'; repoRoot: string; strategy?: PullStrategy }

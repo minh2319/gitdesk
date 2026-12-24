@@ -53,7 +53,8 @@ import {
   restoreSnapshot,
   runWithSnapshot,
 } from '../git/gitSafety';
-import { createTag, deleteTag, getTagRemotes, pushTag } from '../git/gitTag';
+import { createTag, deleteTag, getTagRemotes, listTags, pushTag } from '../git/gitTag';
+import { getWebLink, getWebSite } from '../git/webLinks';
 import { checkCommit } from '../git/commitChecks';
 import {
   abortGitOperation,
@@ -100,6 +101,8 @@ export interface RpcHostAdapters {
   saveChangelists: (repoRoot: string, changelists: Changelist[]) => Promise<void>;
   savePreferences: (changed: Preferences) => Promise<void>;
   revealInOS: (repoRoot: string, relPath: string) => Promise<void>;
+  /** Opens a page in the browser of the user */
+  openExternal: (url: string) => Promise<void>;
   revealSidebar: () => Promise<void>;
   openFolder: () => Promise<void>;
   completeWithAi?: (prompt: string) => Promise<string | null>;
@@ -214,6 +217,15 @@ async function handleRequest(request: WebviewRequest, adapters: RpcHostAdapters)
       return null;
     case 'getTagRemotes':
       return getTagRemotes(request.repoRoot);
+    case 'listTags':
+      return listTags(request.repoRoot);
+    case 'getWebSite':
+      return getWebSite(request.repoRoot);
+    case 'getWebLink':
+      return getWebLink(request.repoRoot, request.target);
+    case 'openWebLink':
+      await adapters.openExternal(await getWebLink(request.repoRoot, request.target));
+      return null;
     case 'pushTag':
       await pushTag(request.repoRoot, request.name, request.remote);
       return null;

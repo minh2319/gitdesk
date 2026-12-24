@@ -1,7 +1,7 @@
-import { LanguageSupport } from '@codemirror/language';
+import type { LanguageSupport } from '@codemirror/language';
 import { highlightCode, tagHighlighter } from '@lezer/highlight';
 import type { InlineSpan } from '../../shared/protocol';
-import { jetbrainsHighlightStyle, languageExtensionForPath } from '../components/diff/cmExtensions';
+import { jetbrainsHighlightStyle } from '../components/diff/cmExtensions';
 
 const MAX_CHARS = 500_000;
 
@@ -23,10 +23,9 @@ const specs = jetbrainsHighlightStyle.specs;
 const highlighter = tagHighlighter(specs.map((s, i) => ({ tag: s.tag, class: String(i) })));
 const styles: TokenStyle[] = specs.map(({ tag: _tag, ...style }) => style as TokenStyle);
 
-/** Syntax colors for each line, or null when the language is unknown or the text too large */
-export function highlightLines(text: string, path: string): Token[][] | null {
-  const support = languageExtensionForPath(path);
-  if (!(support instanceof LanguageSupport) || text.length > MAX_CHARS) {
+/** Syntax colors for each line, or null when there is no language or the text is too large */
+export function highlightLines(text: string, support: LanguageSupport | null): Token[][] | null {
+  if (!support || text.length > MAX_CHARS) {
     return null;
   }
   const lines: Token[][] = [[]];

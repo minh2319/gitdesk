@@ -15,6 +15,7 @@ describe('dispatchRpcRequest', () => {
   saveChangelists: vi.fn(),
       savePreferences: vi.fn(),
       revealInOS: vi.fn().mockResolvedValue(undefined),
+      openExternal: vi.fn(),
       revealSidebar: vi.fn().mockResolvedValue(undefined),
       openFolder: vi.fn().mockRejectedValue(new Error('Dialog cancelled')),
     };

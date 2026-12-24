@@ -22,6 +22,8 @@ import type {
   RebaseRunResult,
   RepoInfo,
   RepoStatus,
+  TagListItem,
+  WebSite,
   WhitespaceMode,
 } from '../../shared/protocol';
 import { committedRange } from '../../shared/linePatch';
@@ -92,6 +94,9 @@ interface RepoStoreState {
   error: string | null;
 
   branches: BranchListItem[];
+  tags: TagListItem[];
+  /** Null while it is not known, and for a repository that is on no site we know */
+  webSite: WebSite | null;
   loadingBranches: boolean;
   recentCommitMessages: string[];
   remoteBusy: 'fetch' | 'pull' | 'push' | null;
@@ -107,6 +112,7 @@ interface RepoStoreState {
   pinnedCommitDiff: boolean;
   logDiffPlacement: 'bottom' | 'right';
   logHiddenColumns: LogColumn[];
+  logRefsHidden: boolean;
   /** The older of two compared commits; the selected commit is the newer one */
   compareFromHash: string | null;
   /** A separate diff tab shows the file selected in the Git Log of the main panel */
@@ -176,6 +182,8 @@ interface RepoStoreState {
   setCompareBranch: (branch: string | null) => Promise<void>;
   setThemePreference: (pref: ThemePreference) => void;
   loadBranches: () => Promise<void>;
+  loadTags: () => Promise<void>;
+  loadWebSite: () => Promise<void>;
   loadRecentCommitMessages: () => Promise<void>;
   suggestCommitMessage: () => Promise<void>;
   createBranch: (name: string) => Promise<boolean>;
@@ -194,6 +202,7 @@ interface RepoStoreState {
   setLogDiffPlacement: (placement: 'bottom' | 'right') => void;
   setFollowingGitLog: (following: boolean) => void;
   toggleLogColumn: (column: LogColumn) => void;
+  toggleLogRefs: () => void;
   /** Compares the selected commit with another one, as if the commits between them were one */
   compareWithSelectedCommit: (hash: string) => Promise<void>;
   /** Shows the diff of the previous or next file of the commit */
@@ -444,6 +453,8 @@ export function resetRepoStoreForTest(): void {
     savingFile: false,
     error: null,
     branches: [],
+    tags: [],
+    webSite: null,
     loadingBranches: false,
     recentCommitMessages: [],
     remoteBusy: null,
@@ -456,6 +467,7 @@ export function resetRepoStoreForTest(): void {
     pinnedCommitDiff: false,
     logDiffPlacement: 'bottom',
     logHiddenColumns: [],
+    logRefsHidden: false,
     followingGitLog: true,
     compareFromHash: null,
     compareBranch: null,
@@ -866,6 +878,8 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
     error: null,
 
     branches: [],
+    tags: [],
+    webSite: null,
     loadingBranches: false,
     recentCommitMessages: [],
     remoteBusy: null,
@@ -878,6 +892,7 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
     pinnedCommitDiff: false,
     logDiffPlacement: 'bottom',
     logHiddenColumns: [],
+    logRefsHidden: false,
     followingGitLog: true,
     compareFromHash: null,
     compareBranch: null,
@@ -1065,6 +1080,8 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         commitError: null,
         amend: false,
         branches: [],
+        tags: [],
+        webSite: null,
         recentCommitMessages: [],
         expandedFoldIds: [],
         compareBranch: null,
@@ -1586,10 +1603,15 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         return;
       }
       set({ loadingBranches: true });
+      void get().loadWebSite();
       try {
         const branches = await getBridge().listBranches(repoRoot);
         if (get().activeRepoRoot === repoRoot) {
           set({ branches, loadingBranches: false });
+          const shown = get().logQuery.branch ?? '--all';
+          if (!shown.startsWith('-') && !shown.startsWith('refs/tags/') && !branches.some((b) => b.name === shown)) {
+            get().setLogQuery({ branch: '--all' }); // Deleted or renamed
+          }
         }
       } catch (err) {
         const formatted = formatError(err);
@@ -1597,6 +1619,39 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
           loadingBranches: false,
           toast: makeToast('error', `Failed to list branches: ${formatted.text}`, formatted.detail),
         });
+      }
+    },
+
+    loadTags: async () => {
+      const repoRoot = get().activeRepoRoot;
+      if (!repoRoot) {
+        return;
+      }
+      // Tags are only listed beside the log, so failing to read them stays quiet
+      const tags = await getBridge()
+        .request<TagListItem[]>({ type: 'listTags', repoRoot })
+        .catch(() => null);
+      if (tags && get().activeRepoRoot === repoRoot) {
+        set({ tags });
+        const shown = get().logQuery.branch ?? '';
+        if (shown.startsWith('refs/tags/') && !tags.some((t) => `refs/tags/${t.name}` === shown)) {
+          get().setLogQuery({ branch: '--all' });
+        }
+      }
+    },
+
+    loadWebSite: async () => {
+      const repoRoot = get().activeRepoRoot;
+      // Branches are read again all the time, but a repository rarely moves to another site
+      if (!repoRoot || get().webSite) {
+        return;
+      }
+      // Without it the menus only lack the items that open a page
+      const webSite = await getBridge()
+        .request<WebSite | null>({ type: 'getWebSite', repoRoot })
+        .catch(() => null);
+      if (get().activeRepoRoot === repoRoot) {
+        set({ webSite });
       }
     },
 
@@ -1764,6 +1819,8 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         .catch(() => undefined);
     },
 
+    toggleLogRefs: () => set((state) => ({ logRefsHidden: !state.logRefsHidden })),
+
     toggleLogColumn: (column) => {
       const hidden = get().logHiddenColumns;
       set({
@@ -1872,15 +1929,17 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         return;
       }
       const prevCommits = reset ? [] : get().logCommits;
+      const asked = get().logQuery;
       const query: GitLogQuery = {
-        ...get().logQuery,
+        ...asked,
         skip: reset ? 0 : prevCommits.length,
         limit: Math.max(get().logQuery.limit ?? 200, keepPages ? get().logCommits.length : 0),
       };
       set({ logLoading: true });
       try {
         const page = await getBridge().getGitLog(repoRoot, query);
-        if (get().activeRepoRoot !== repoRoot) {
+        // Filters changed meanwhile load the list themselves, and may well have been faster
+        if (get().activeRepoRoot !== repoRoot || get().logQuery !== asked) {
           return;
         }
         const merged = reset ? page.commits : [...prevCommits, ...page.commits];

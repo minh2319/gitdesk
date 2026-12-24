@@ -10,6 +10,7 @@ import type {
   WebviewRequest,
   WhitespaceMode,
 } from '../../shared/protocol';
+import { binaryDiff } from './gitBinary';
 import { GitError, LITERAL_PATHS, resolveSafeRepoEntryPath, runGit } from './gitRunner';
 import { detectGitOperation, isBinaryBuffer } from './gitStatus';
 import { parseNameStatusZ } from './gitLog';
@@ -318,15 +319,16 @@ export async function loadSnapshotFileDiff(
   const right = stat?.isFile()
     ? await fs.readFile(absPath)
     : Buffer.from(stat?.isSymbolicLink() ? await fs.readlink(absPath) : '');
-  const isBinary = isBinaryBuffer(left) || isBinaryBuffer(right);
-  const doc = computeDiff(isBinary ? '' : left.toString('utf8'), isBinary ? '' : right.toString('utf8'), {
+  if (isBinaryBuffer(left) || isBinaryBuffer(right)) {
+    return binaryDiff(relPath, undefined, left, right);
+  }
+  return computeDiff(left.toString('utf8'), right.toString('utf8'), {
     path: relPath,
     whitespaceMode,
     editable: false,
     leftSize: left.length,
     rightSize: right.length,
   });
-  return { ...doc, kind: isBinary ? 'binary' : 'text' };
 }
 
 async function restoreFiles(

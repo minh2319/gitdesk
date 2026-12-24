@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { computeDiff } from '../src/shared/diffEngine';
 import { revertHunk } from '../src/shared/linePatch';
 import { highlightLines, splitLine } from '../src/webview/lib/highlightLines';
+import { loadLanguage } from '../src/webview/lib/languages';
 import { buildUnifiedRows, rowOfHunk, textColumns } from '../src/webview/lib/unifiedRows';
 
 const buildDiffDocument = (left: string, right: string) =>
@@ -37,8 +38,9 @@ describe('unified view', () => {
 });
 
 describe('syntax colors outside the editor', () => {
-  it('colors every line, also inside a comment that spans lines', () => {
-    const lines = highlightLines('const a = "x";\n/* one\ntwo */\n', 'f.ts')!;
+  it('colors every line, also inside a comment that spans lines', async () => {
+    const typescript = await loadLanguage('f.ts');
+    const lines = highlightLines('const a = "x";\n/* one\ntwo */\n', typescript)!;
     const colored = (line: number, text: string, code: string) =>
       lines[line].find((t) => code.slice(t.from, t.to) === text)?.style.color;
     expect(colored(0, 'const', 'const a = "x";')).toMatch(/keyword/);
@@ -46,9 +48,9 @@ describe('syntax colors outside the editor', () => {
     expect(colored(2, 'two */', 'two */')).toMatch(/comment/);
   });
 
-  it('leaves unknown and huge files plain', () => {
-    expect(highlightLines('a', 'f.unknown')).toBeNull();
-    expect(highlightLines('a;\n'.repeat(400_000), 'f.ts')).toBeNull();
+  it('leaves unknown and huge files plain', async () => {
+    expect(highlightLines('a', await loadLanguage('f.unknown'))).toBeNull();
+    expect(highlightLines('a;\n'.repeat(400_000), await loadLanguage('f.ts'))).toBeNull();
   });
 
   it('combines syntax colors and changed words without losing text', () => {

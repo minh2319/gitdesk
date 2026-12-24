@@ -10,6 +10,7 @@ const VALID: { [K in keyof Required<Preferences>]: (value: unknown) => boolean }
   logDiffPlacement: (v) => v === 'bottom' || v === 'right',
   logHiddenColumns: (v) =>
     Array.isArray(v) && v.every((c) => c === 'author' || c === 'date' || c === 'hash'),
+  logRefsHidden: (v) => typeof v === 'boolean',
   paneSizes: (v) =>
     typeof v === 'object' &&
     v !== null &&

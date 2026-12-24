@@ -1,6 +1,6 @@
 # GitDesk — Progress & Architecture Handoff
 
-> **Current Version:** `0.8.7` (`main` branch)  
+> **Current Version:** `0.9.0` (`main` branch)  
 > **Target:** JetBrains WebStorm / IntelliJ IDEA–grade Git suite natively inside **Antigravity IDE**, **VS Code**, **Cursor**, and **Windsurf** (~620 KB `.vsix`, zero JVM overhead, zero `.idea` clutter).  
 > **Checks:** `npm run typecheck`, `npm test` and `npm run build`, also run by CI on Linux, Windows and macOS.
 
@@ -45,6 +45,7 @@ src/
 │   │   ├── gitRebase.ts           # Rebase plan loader & non-interactive GIT_SEQUENCE_EDITOR/GIT_EDITOR runner
 │   │   ├── gitFixup.ts            # Moves selected lines into an older commit, built from new objects (no rebase, files untouched)
 │   │   ├── gitTag.ts              # Create, delete and push tags
+│   │   ├── webLinks.ts            # Pages of commits, files and branches on GitHub, GitLab and Bitbucket
 │   │   ├── gitBlame.ts            # git blame --line-porcelain parser & heat-map buckets
 │   │   ├── commitSuggest.ts       # 2-tier commit message generator (vscode.lm + local heuristic)
 │   │   └── repoWatcher.ts         # Native fs.watch on .git/HEAD, .git/index, refs
@@ -68,6 +69,7 @@ src/
     │   ├── FastTooltip.tsx        # Shows any `title` as a tooltip after 300 ms instead of the webview's ~1 s
     │   ├── OperationBanner.tsx    # Active Merge/Rebase/Cherry-Pick/Revert Continue/Skip/Abort bar
     │   ├── CommitSidebar.tsx      # Changes tree (line counts, file-kind icons, indent guides, hover actions), multi-select, right-click menu, Suggest, History, resizable Commit box
+    │   ├── AuthorBadge.tsx        # Coloured circle with the initials of an author
     │   ├── ContextMenu.tsx        # Viewport-clamped JetBrains popup menu
     │   ├── Splitter.tsx           # Draggable bar between panes; sizes saved in the `paneSizes` preference
     │   ├── FloatingFrame.tsx      # Movable, resizable window floating over the page (the floating commit diff)
@@ -75,6 +77,7 @@ src/
     │   │   ├── DiffWorkspace.tsx  # Diff header (vs Branch, WS mode, Blame, font size, Save/Revert)
     │   │   ├── SideBySideDiff.tsx # Dual CodeMirror 6 editors, synced scroll, Compartment Blame gutter
     │   │   ├── UnifiedDiff.tsx    # Unified diff: blame, staging, revert; draws only rows in view
+    │   │   ├── BinaryDiff.tsx     # Files that are not text: images side by side, swipe or fade; other files by size
     │   │   ├── DiffBridge.tsx     # Center curved SVG ribbons + per-hunk stage checkbox & revert pill
     │   │   ├── OverviewRuler.tsx  # Right-edge clickable hunk scrollbar ruler
     │   │   └── cmExtensions.ts    # Theme-reactive CodeMirror styles, diff/merge decorations, Blame gutter
@@ -83,6 +86,7 @@ src/
     │   │   └── MergeBridge.tsx    # Left/Right SVG bridges with >> / << / ✕ buttons
     │   ├── log/
     │   │   ├── GitLogWorkspace.tsx   # Virtualized swim-lane graph, filters, commit inspector, embedded diff drawer (bottom or right, maximize, own tab), two-commit compare, resizable/hideable columns
+    │   │   ├── RefsPane.tsx           # Branches and tags beside the commit list; a click filters the log
     │   │   └── InteractiveRebaseModal.tsx # Drag-and-drop interactive rebase editor
     │   └── stash/
     │       └── StashWorkspace.tsx # Stash/Shelf creator, list, file browser, and diff preview
@@ -117,8 +121,6 @@ npm run package     # Package .vsix and copy automatically to ~/Downloads/
 
 ## 5. Open Work
 
-Done in 0.8.0 to 0.8.7: see `CHANGELOG.md`.
+Done in 0.8.0 to 0.9.0: see `CHANGELOG.md`.
 
-1. See whether loading language packs on demand makes `SideBySideDiff.js` (835 KB) noticeably smaller.
-2. Measure a repository with thousands of changed files before and after the refresh changes.
-3. A release workflow once the Marketplace publisher and the Open VSX namespace exist.
+1. Measure a repository with thousands of changed files before and after the refresh changes.

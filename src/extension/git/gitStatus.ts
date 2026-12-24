@@ -15,6 +15,7 @@ import type {
   StageState,
   WhitespaceMode,
 } from '../../shared/protocol';
+import { binaryDiff } from './gitBinary';
 import { resolveSafeRepoEntryPath, resolveSafeRepoPath, runGit } from './gitRunner';
 
 const BINARY_PROBE_BYTES = 8192;
@@ -435,19 +436,7 @@ export async function loadFileDiff(
   const workingExists = working.exists;
 
   if (isBinaryBuffer(leftBuf) || isBinaryBuffer(rightBuf)) {
-    return {
-      path: relPath,
-      origPath: options.origPath,
-      kind: 'binary',
-      leftContent: '',
-      rightContent: '',
-      leftSize: leftBuf.length,
-      rightSize: rightBuf.length,
-      hunks: [],
-      wordDiffSkipped: true,
-      lineEnding: '\n',
-      editable: false,
-    };
+    return binaryDiff(relPath, options.origPath, leftBuf, rightBuf);
   }
 
   const unsupportedEncoding = hasUnsupportedEncoding(leftBuf, indexBuf, rightBuf);

@@ -1,4 +1,4 @@
-import type { TagRemotes } from '../../shared/protocol';
+import type { TagListItem, TagRemotes } from '../../shared/protocol';
 import { GitError, runGit } from './gitRunner';
 
 const HASH_RE = /^[0-9a-f]{40,64}$/;
@@ -12,6 +12,26 @@ async function assertTagName(repoRoot: string, rawName: string): Promise<string>
     throw new GitError('INVALID_TAG_NAME', `Invalid tag name: ${rawName}`);
   }
   return name;
+}
+
+/** Tags on commits, newest first */
+export async function listTags(repoRoot: string): Promise<TagListItem[]> {
+  const res = await runGit(repoRoot, [
+    'for-each-ref',
+    '--sort=-version:refname',
+    '--sort=-creatordate',
+    '--format=%(refname)%00%(objecttype)%00%(objectname)%00%(*objecttype)%00%(*objectname)%00%(creatordate:relative)%00%(contents:subject)',
+    'refs/tags',
+  ]);
+  const tags: TagListItem[] = [];
+  for (const line of String(res.stdout).split('\n').filter(Boolean)) {
+    const [ref, type, hash, taggedType, taggedHash, date, subject] = line.split('\0');
+    const onCommit = type === 'commit' ? hash : taggedType === 'commit' ? taggedHash : null;
+    if (onCommit) {
+      tags.push({ name: ref.slice('refs/tags/'.length), hash: onCommit, date, subject });
+    }
+  }
+  return tags;
 }
 
 /** Puts a tag on a commit: with a message one that records who made it and when, else a plain name */

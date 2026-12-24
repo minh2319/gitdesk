@@ -2,7 +2,7 @@
   "name": "gitdesk",
   "displayName": "GitDesk — Git Client, Diff, 3-Way Merge & Undo",
   "description": "JetBrains-style Git workspace: commit window, editable side-by-side diff, 3-way merge, Git log graph, changelists, stash & Undo for Git",
-  "version": "0.8.7",
+  "version": "0.9.0",
   "publisher": "gitdesk",
   "license": "MIT",
   "repository": {
@@ -155,6 +155,10 @@
     "zustand": "^5.0.2"
   },
   "devDependencies": {
+    "@codemirror/lang-cpp": "^6.0.3",
+    "@codemirror/lang-go": "^6.0.1",
+    "@codemirror/lang-java": "^6.0.3",
+    "@codemirror/legacy-modes": "^6.5.5",
     "@fontsource/jetbrains-mono": "^5.3.1",
     "@types/diff": "^7.0.0",
     "@types/node": "^22.10.0",

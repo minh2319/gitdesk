@@ -50,6 +50,8 @@ Yours, the result and theirs, side by side. Apply everything that does not confl
 
 A branch graph with filters for text, author, path, date, and code that was added or removed. Open any commit to see its files and its diff, side by side or unified, and step from file to file. `Ctrl`/`⌘`+click a second commit to see everything that changed between the two as one diff.
 
+Branches and tags are listed beside it, in folders by the slashes in their names. Click one to see only its history, double-click a branch to switch to it, and right-click for merge, rebase, push and the rest.
+
 Arrange it the way you like: drag the bars between panes, put the diff below or beside the commit list, or maximize it. The **↗** button opens the diff elsewhere: floating over the Git Log in a window you can move and resize, in an editor tab of its own, or in a new window of the editor (where the editor supports it, such as VS Code 1.85 and later). A diff in its own tab or window follows the file you select in the Git Log; press its link button to keep the file it shows instead. Drag a column heading to make it wider, right-click the headings to hide a column. GitDesk remembers the sizes.
 
 ![Branch graph, commit details and diff](media/screenshots/log.png)
@@ -61,10 +63,11 @@ Arrange it the way you like: drag the bars between panes, put the diff below or 
 | **Commit** | Tick files, single changes or single lines, and see how many lines each adds and removes. Amend, push, reuse earlier messages, or get one suggested; press **Suggest** again for a different one. Drag the bar above the message to make it taller. |
 | **Changelists** | Keep work apart in named lists, each with its own message, and commit one at a time. |
 | **Checks** | A warning before you commit conflict markers, debugger statements and similar leftovers. |
-| **Diff** | Side by side or unified, with syntax colours, changed words, folding and blame. Edit the right side directly. |
+| **Diff** | Side by side or unified, with syntax colours for some 30 languages, changed words, folding and blame. Edit the right side directly. Images show side by side, or one over the other with a line to drag or a fade between them. |
 | **Compare** | Any file with any branch, or an old commit with your local copy. |
 | **Rewrite** | Interactive rebase by drag and drop, cherry-pick, revert and reset. |
 | **Tags** | Right-click a commit in the Git Log to tag it, with or without a message, and right-click a tagged commit to push or delete the tag. Deleting one can be undone. |
+| **On the web** | Open a commit, a file in it or a branch on GitHub, GitLab or Bitbucket, copy its link, or start a pull request from a branch: right-click it in the Git Log. |
 | **Stash** | See what is inside each stash before you apply it. |
 | **Layout** | Resize every pane of the Git Log, Stash and Recovery tabs by dragging; double-click a bar to reset it. |
 | **Look** | Dark and light themes that follow your editor. |

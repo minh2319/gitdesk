@@ -1,6 +1,6 @@
-import { AlertTriangle, ArrowRight, GitBranch, Loader2 } from 'lucide-react';
+import { AlertTriangle, ArrowRight, GitBranch, Loader2, Tag } from 'lucide-react';
 import { useState } from 'react';
-import type { CommitWarning, FixupTarget, PushPlan } from '../../shared/protocol';
+import type { CommitWarning, FixupTarget, PushPlan, TagRemotes } from '../../shared/protocol';
 import { useActionStore, type FixupChange } from '../store/actionStore';
 import { changelistMessage } from '../lib/changelists';
 import { useChangelistStore } from '../store/changelistStore';
@@ -45,6 +45,18 @@ function PullDialog({ reason }: { reason: 'diverged' | 'localChanges' }) {
   );
 }
 
+function NoRemoteDialog() {
+  const closeDialog = useActionStore((s) => s.closeDialog);
+  return (
+    <Modal title="No remote yet" onClose={closeDialog} actions={<Cancel label="Close" />}>
+      <p>
+        Connect this repository to a server first, for example with{' '}
+        <code>git remote add origin &lt;url&gt;</code>.
+      </p>
+    </Modal>
+  );
+}
+
 function PushDialog({ plan, notice }: { plan: PushPlan; notice?: string }) {
   const { push, pull, openPushDialog, closeDialog } = useActionStore.getState();
   const busy = useActionStore((s) => s.busy);
@@ -52,14 +64,7 @@ function PushDialog({ plan, notice }: { plan: PushPlan; notice?: string }) {
   const [force, setForce] = useState(false);
 
   if (!plan.remote) {
-    return (
-      <Modal title="No remote yet" onClose={closeDialog} actions={<Cancel label="Close" />}>
-        <p>
-          Connect this repository to a server first, for example with{' '}
-          <code>git remote add origin &lt;url&gt;</code>.
-        </p>
-      </Modal>
-    );
+    return <NoRemoteDialog />;
   }
 
   const remote = plan.remote;
@@ -201,6 +206,108 @@ function RenameDialog({ name }: { name: string }) {
           onKeyDown={(e) => e.key === 'Enter' && submit()}
         />
       </div>
+    </Modal>
+  );
+}
+
+function CreateTagDialog({ hash, shortHash, subject }: { hash: string; shortHash: string; subject: string }) {
+  const createTag = useActionStore((s) => s.createTag);
+  const busy = useActionStore((s) => s.busy);
+  const closeDialog = useActionStore((s) => s.closeDialog);
+  const [name, setName] = useState('');
+  const [message, setMessage] = useState('');
+  const canCreate = name.trim() !== '' && !busy;
+  const submit = () => canCreate && void createTag(name.trim(), hash, message);
+  return (
+    <Modal
+      title={`New tag on ${shortHash}`}
+      onClose={closeDialog}
+      actions={
+        <>
+          <Cancel />
+          <button type="button" className="dl-icon-btn primary" disabled={!canCreate} onClick={submit}>
+            Create Tag
+          </button>
+        </>
+      }
+    >
+      <p style={{ marginBottom: 10 }}>{subject}</p>
+      <div className="dl-filter-wrap" style={{ marginBottom: 8 }}>
+        <Tag size={12} style={{ color: 'var(--jb-text-dim)', flexShrink: 0 }} />
+        <input
+          className="dl-filter-input"
+          aria-label="Tag name"
+          placeholder="v1.0.0"
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && submit()}
+        />
+      </div>
+      <textarea
+        className="dl-commit-textarea"
+        aria-label="Tag message"
+        placeholder="Message (optional)"
+        rows={3}
+        style={{ marginBottom: 14 }}
+        value={message}
+        onChange={(e) => setMessage(e.target.value)}
+      />
+    </Modal>
+  );
+}
+
+function PushTagDialog({ name, remotes }: { name: string; remotes: TagRemotes }) {
+  const pushTag = useActionStore((s) => s.pushTag);
+  const busy = useActionStore((s) => s.busy);
+  const closeDialog = useActionStore((s) => s.closeDialog);
+  const [remote, setRemote] = useState(remotes.suggested);
+  if (!remote) {
+    return <NoRemoteDialog />;
+  }
+  return (
+    <Modal
+      title={`Push tag ${name}`}
+      onClose={closeDialog}
+      actions={
+        <>
+          <Cancel />
+          <button
+            type="button"
+            className="dl-icon-btn primary"
+            autoFocus
+            disabled={busy}
+            onClick={() => void pushTag(name, remote)}
+          >
+            {busy && <Loader2 size={13} className="dl-spin" />}
+            <span>Push Tag</span>
+          </button>
+        </>
+      }
+    >
+      <div className="dl-push-target">
+        <Tag size={13} />
+        <code>{name}</code>
+        <ArrowRight size={13} />
+        {remotes.remotes.length > 1 ? (
+          <select
+            className="dl-select"
+            value={remote}
+            aria-label="Remote"
+            onChange={(e) => setRemote(e.target.value)}
+          >
+            {remotes.remotes.map((r) => (
+              <option key={r}>{r}</option>
+            ))}
+          </select>
+        ) : (
+          <code>{remote}</code>
+        )}
+      </div>
+      <p>
+        The commits it needs go with it. If the project publishes a release when a tag arrives, this
+        starts it.
+      </p>
     </Modal>
   );
 }
@@ -432,6 +539,10 @@ export function ActionDialogs() {
       return <FixupDialog change={dialog.change} targets={dialog.targets} />;
     case 'renameBranch':
       return <RenameDialog name={dialog.name} />;
+    case 'createTag':
+      return <CreateTagDialog hash={dialog.hash} shortHash={dialog.shortHash} subject={dialog.subject} />;
+    case 'pushTag':
+      return <PushTagDialog name={dialog.name} remotes={dialog.remotes} />;
     case 'changelist':
       return <ChangelistDialog name={dialog.name} paths={dialog.paths} />;
     case 'commitWarnings':

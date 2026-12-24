@@ -42,6 +42,11 @@ interface SnapshotMeta {
   /** The action was only about the stash entry, so undo leaves the files alone */
   stashOnly?: boolean;
   deletedBranch?: { name: string; hash: string };
+  /**
+   * `annotation` is the tag object itself, base64. A snapshot cannot hold on to it the way it does
+   * to commits, so git may throw the object away; writing it again gives the same hash.
+   */
+  deletedTag?: { name: string; hash: string; annotation?: string };
   /** Untracked files that were too large to keep */
   skipped?: number;
 }
@@ -53,6 +58,7 @@ interface SnapshotPlan {
   stashRef?: string;
   stashOnly?: boolean;
   deletedBranch?: string;
+  deletedTag?: string;
 }
 
 const IDENTITY = {
@@ -167,6 +173,21 @@ export async function createSnapshot(repoRoot: string, plan: SnapshotPlan): Prom
     if (hash) {
       meta.deletedBranch = { name: plan.deletedBranch, hash };
       parents.push(hash);
+    }
+  }
+  if (plan.deletedTag) {
+    const ref = `refs/tags/${plan.deletedTag}`;
+    const hash = await gitLine(repoRoot, ['rev-parse', '--verify', '--quiet', ref]);
+    if (hash) {
+      meta.deletedTag = { name: plan.deletedTag, hash };
+      if ((await gitLine(repoRoot, ['cat-file', '-t', hash])) === 'tag') {
+        const raw = await runGit(repoRoot, ['cat-file', 'tag', hash], { encoding: 'buffer' });
+        meta.deletedTag.annotation = (raw.stdout as Buffer).toString('base64');
+      }
+      const tagged = await gitLine(repoRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+      if (tagged) {
+        parents.push(tagged);
+      }
     }
   }
 
@@ -344,8 +365,10 @@ async function restoreFiles(
 
   if (meta.indexTree) {
     const staged = await inTree(meta.indexTree);
+    // As long as the hashes of this repository, or git refuses it
+    const noHash = '0'.repeat(meta.indexTree.length);
     const info = paths
-      .map((p) => `${staged.get(p) ?? `0 ${'0'.repeat(40)}`}\t${p}\0`)
+      .map((p) => `${staged.get(p) ?? `0 ${noHash}`}\t${p}\0`)
       .join('');
     await runGit(repoRoot, ['update-index', '-z', '--index-info'], { stdin: info });
   } else {
@@ -382,6 +405,19 @@ async function storeStash(repoRoot: string, stash: { hash: string; message: stri
   }
 }
 
+async function restoreTag(
+  repoRoot: string,
+  { name, hash, annotation }: NonNullable<SnapshotMeta['deletedTag']>,
+): Promise<void> {
+  if (annotation) {
+    await runGit(repoRoot, ['hash-object', '-t', 'tag', '-w', '--stdin'], {
+      stdin: Buffer.from(annotation, 'base64'),
+    });
+  }
+  // "create" refuses when the name has been used again since
+  await runGit(repoRoot, ['update-ref', '--stdin'], { stdin: `create refs/tags/${name} ${hash}\n` });
+}
+
 export async function restoreSnapshot(repoRoot: string, id: string, paths?: string[]): Promise<void> {
   const meta = await readMeta(repoRoot, id);
   if (paths?.length) {
@@ -391,6 +427,9 @@ export async function restoreSnapshot(repoRoot: string, id: string, paths?: stri
     return;
   } else if (meta.deletedBranch) {
     await runGit(repoRoot, ['branch', meta.deletedBranch.name, meta.deletedBranch.hash]);
+    return;
+  } else if (meta.deletedTag) {
+    await restoreTag(repoRoot, meta.deletedTag);
     return;
   } else if (meta.paths) {
     await restoreFiles(repoRoot, id, meta, meta.paths);
@@ -476,6 +515,8 @@ function planSnapshot(request: WebviewRequest): SnapshotPlan | null {
       return { label: `Apply ${request.stashRef}` };
     case 'deleteBranch':
       return { label: `Delete branch ${request.name}`, deletedBranch: request.name };
+    case 'deleteTag':
+      return { label: `Delete tag ${request.name.trim()}`, deletedTag: request.name.trim() };
     case 'restoreSnapshot':
       return { label: 'Undo', paths: request.paths };
     case 'createSnapshot':
@@ -499,7 +540,8 @@ export async function runWithSnapshot<T>(
     // Undoing a file-level action must itself be undoable at file level
     plan.paths = (await readMeta(repoRoot, request.id)).paths;
   }
-  if (!plan.paths && !plan.stashOnly && !plan.deletedBranch && (await detectGitOperation(repoRoot))) {
+  const movesBranch = !plan.paths && !plan.stashOnly && !plan.deletedBranch && !plan.deletedTag;
+  if (movesBranch && (await detectGitOperation(repoRoot))) {
     // Moving the branch back would not bring the running merge or rebase back with it
     plan.filesOnly = true;
   }

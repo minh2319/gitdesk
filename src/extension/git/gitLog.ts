@@ -14,18 +14,15 @@ import type {
   WhitespaceMode,
   RebaseRunResult,
 } from '../../shared/protocol';
-import { GitError, LITERAL_PATHS, resolveSafeRepoPath, runGit } from './gitRunner';
+import {
+  assertSafeHash,
+  GitError,
+  HEX_HASH_RE,
+  LITERAL_PATHS,
+  resolveSafeRepoPath,
+  runGit,
+} from './gitRunner';
 import { hasUnsupportedEncoding, isBinaryBuffer } from './gitStatus';
-
-const HEX_HASH_RE = /^[0-9a-f]{4,40}$/i;
-
-function assertSafeHash(hash: string): string {
-  const trimmed = hash.trim();
-  if (!HEX_HASH_RE.test(trimmed)) {
-    throw new GitError('INVALID_HASH', `Invalid commit hash: ${hash}`);
-  }
-  return trimmed;
-}
 
 export function parseDecorateFullRefs(raw: string): GitRefBadge[] {
   const trimmed = raw.trim();
@@ -109,6 +106,15 @@ function parseLogRecords(raw: string): GitLogCommit[] {
   return commits;
 }
 
+/** Looks for the text as typed: as a pattern, "[ui]" would match every commit with a "u" or an "i" */
+function textFilters(search: string, author: string): string[] {
+  return [
+    ...(search || author ? ['--fixed-strings', '--regexp-ignore-case'] : []),
+    ...(search ? [`--grep=${search}`] : []),
+    ...(author ? [`--author=${author}`] : []),
+  ];
+}
+
 /** The name of the file after the commit, taken from the header of its patch */
 function pathInPatch(patch: string): string | undefined {
   return /^\+\+\+ b\/(.+?)\t?$/m.exec(patch)?.[1] ?? /^--- a\/(.+?)\t?$/m.exec(patch)?.[1];
@@ -189,8 +195,7 @@ export async function getGitLog(repoRoot: string, query: GitLogQuery = {}): Prom
         '--decorate=full',
         `--max-count=${limit + 1}`,
         `--skip=${skip}`,
-        ...(search ? ['--regexp-ignore-case', `--grep=${search}`] : []),
-        ...(author ? ['--regexp-ignore-case', `--author=${author}`] : []),
+        ...textFilters(search, author),
         ...(sinceDays > 0 ? [`--since=${sinceDays} days ago`] : []),
       ],
       limit,
@@ -226,12 +231,7 @@ export async function getGitLog(repoRoot: string, query: GitLogQuery = {}): Prom
     `--pretty=format:${format}`,
   ];
 
-  if (search) {
-    args.push('--regexp-ignore-case', `--grep=${search}`);
-  }
-  if (author) {
-    args.push('--regexp-ignore-case', `--author=${author}`);
-  }
+  args.push(...textFilters(search, author));
 
   if (content) {
     args.push(`-S${content}`);
@@ -614,14 +614,33 @@ async function runOrConflict(
   throw new GitError('GIT_FAILED', res.stderr.trim() || `${what} failed.`, res.stderr);
 }
 
+/**
+ * Git needs to be told which side of a merge to compare with. That is the first parent, the branch
+ * that was merged into, as in the files and diff the Git Log shows for a merge.
+ */
+async function mainlineArgs(repoRoot: string, hash: string): Promise<string[]> {
+  const res = await runGit(repoRoot, ['rev-list', '--parents', '--max-count=1', hash]);
+  const [, ...parents] = String(res.stdout).trim().split(' ');
+  return parents.length > 1 ? ['--mainline', '1'] : [];
+}
+
 export async function cherryPickCommit(repoRoot: string, rawHash: string): Promise<RebaseRunResult> {
   const hash = assertSafeHash(rawHash);
-  return runOrConflict(repoRoot, 'Cherry-pick', ['cherry-pick', hash]);
+  return runOrConflict(repoRoot, 'Cherry-pick', [
+    'cherry-pick',
+    ...(await mainlineArgs(repoRoot, hash)),
+    hash,
+  ]);
 }
 
 export async function revertCommit(repoRoot: string, rawHash: string): Promise<RebaseRunResult> {
   const hash = assertSafeHash(rawHash);
-  return runOrConflict(repoRoot, 'Revert', ['revert', '--no-edit', hash]);
+  return runOrConflict(repoRoot, 'Revert', [
+    'revert',
+    '--no-edit',
+    ...(await mainlineArgs(repoRoot, hash)),
+    hash,
+  ]);
 }
 
 export async function resetToCommit(

@@ -96,6 +96,12 @@ export interface PushTarget {
   forceFrom?: string;
 }
 
+export interface TagRemotes {
+  remotes: string[];
+  /** The remote to offer first, or null when there is none */
+  suggested: string | null;
+}
+
 /** Recovery point stored automatically before an action that can lose work */
 export interface SnapshotEntry {
   id: string;
@@ -490,6 +496,11 @@ export type WebviewRequest =
   | { type: 'renameBranch'; repoRoot: string; name: string; newName: string }
   | { type: 'deleteBranch'; repoRoot: string; name: string; force: boolean }
   | { type: 'createBranch'; repoRoot: string; name: string; checkout: boolean }
+  /** With a message, an annotated tag */
+  | { type: 'createTag'; repoRoot: string; name: string; hash: string; message?: string }
+  | { type: 'deleteTag'; repoRoot: string; name: string }
+  | { type: 'getTagRemotes'; repoRoot: string }
+  | { type: 'pushTag'; repoRoot: string; name: string; remote: string }
   | { type: 'fetch'; repoRoot: string }
   | { type: 'pull'; repoRoot: string; strategy?: PullStrategy }
   | { type: 'getPushPlan'; repoRoot: string; remote?: string }
@@ -680,6 +691,9 @@ const MUTATING_REQUEST_TYPES = new Set<WebviewRequest['type']>([
   'rebaseBranch',
   'renameBranch',
   'deleteBranch',
+  'createTag',
+  'deleteTag',
+  'pushTag',
   'applyLines',
   'fixupCommit',
   'createSnapshot',

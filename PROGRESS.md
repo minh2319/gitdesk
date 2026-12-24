@@ -44,6 +44,7 @@ src/
 │   │   ├── gitStash.ts            # Stash list/create/files/diff (including ^3 untracked)/apply/pop/drop
 │   │   ├── gitRebase.ts           # Rebase plan loader & non-interactive GIT_SEQUENCE_EDITOR/GIT_EDITOR runner
 │   │   ├── gitFixup.ts            # Moves selected lines into an older commit, built from new objects (no rebase, files untouched)
+│   │   ├── gitTag.ts              # Create, delete and push tags
 │   │   ├── gitBlame.ts            # git blame --line-porcelain parser & heat-map buckets
 │   │   ├── commitSuggest.ts       # 2-tier commit message generator (vscode.lm + local heuristic)
 │   │   └── repoWatcher.ts         # Native fs.watch on .git/HEAD, .git/index, refs

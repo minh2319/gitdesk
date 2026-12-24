@@ -53,6 +53,7 @@ import {
   restoreSnapshot,
   runWithSnapshot,
 } from '../git/gitSafety';
+import { createTag, deleteTag, getTagRemotes, pushTag } from '../git/gitTag';
 import { checkCommit } from '../git/commitChecks';
 import {
   abortGitOperation,
@@ -204,6 +205,17 @@ async function handleRequest(request: WebviewRequest, adapters: RpcHostAdapters)
       return null;
     case 'deleteBranch':
       await deleteBranch(request.repoRoot, request.name, request.force);
+      return null;
+    case 'createTag':
+      await createTag(request.repoRoot, request.name, request.hash, request.message);
+      return null;
+    case 'deleteTag':
+      await deleteTag(request.repoRoot, request.name);
+      return null;
+    case 'getTagRemotes':
+      return getTagRemotes(request.repoRoot);
+    case 'pushTag':
+      await pushTag(request.repoRoot, request.name, request.remote);
       return null;
     case 'getPushPlan':
       return getPushPlan(request.repoRoot, request.remote);

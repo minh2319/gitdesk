@@ -33,6 +33,7 @@ import {
   Save,
   Search,
   Tag,
+  Trash2,
   UnfoldVertical,
   User,
   X,
@@ -51,6 +52,7 @@ import type {
   RebasePlanItem,
 } from '../../../shared/protocol';
 import { describeShortcut } from '../../lib/platform';
+import { useActionStore } from '../../store/actionStore';
 import { useRepoStore } from '../../store/repoStore';
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu';
 import { SideBySideDiff } from '../diff/SideBySideDiff';
@@ -267,6 +269,7 @@ export function GitLogWorkspace() {
   const closeCommitDiff = useRepoStore((s) => s.closeCommitDiff);
   const runCommitAction = useRepoStore((s) => s.runCommitAction);
   const createBranchAtCommit = useRepoStore((s) => s.createBranchAtCommit);
+  const { openDialog, openPushTagDialog, deleteTag } = useActionStore.getState();
   const saveCompareLocalContent = useRepoStore((s) => s.saveCompareLocalContent);
   const getRebasePlan = useRepoStore((s) => s.getRebasePlan);
   const runInteractiveRebase = useRepoStore((s) => s.runInteractiveRebase);
@@ -429,12 +432,48 @@ export function GitLogWorkspace() {
       },
       {
         type: 'item',
+        id: 'new-tag',
+        label: 'New Tag Here…',
+        icon: <Tag size={13} style={{ color: 'var(--jb-amber)' }} />,
+        disabled: logActionBusy,
+        onSelect: () =>
+          openDialog({
+            kind: 'createTag',
+            hash: commit.hash,
+            shortHash: commit.shortHash,
+            subject: commit.subject,
+          }),
+      },
+      {
+        type: 'item',
         id: 'checkout-commit',
         label: 'Checkout Commit (Detached)',
         icon: <GitCommitHorizontal size={13} />,
         disabled: logActionBusy,
         onSelect: () => void runCommitAction('checkout', commit.hash),
       },
+      ...commit.refs
+        .filter((ref) => ref.kind === 'tag')
+        .flatMap((tag): ContextMenuItem[] => [
+          { type: 'separator', id: `sep-tag-${tag.name}` },
+          {
+            type: 'item',
+            id: `push-tag-${tag.name}`,
+            label: `Push Tag ${tag.name}…`,
+            icon: <ArrowUp size={13} />,
+            disabled: logActionBusy,
+            onSelect: () => void openPushTagDialog(tag.name),
+          },
+          {
+            type: 'item',
+            id: `delete-tag-${tag.name}`,
+            label: `Delete Tag ${tag.name}`,
+            icon: <Trash2 size={13} />,
+            danger: true,
+            disabled: logActionBusy,
+            onSelect: () => void deleteTag(tag.name),
+          },
+        ]),
       { type: 'separator', id: 'sep-reset' },
       {
         type: 'item',

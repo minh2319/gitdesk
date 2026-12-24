@@ -1,16 +1,6 @@
-import { css } from '@codemirror/lang-css';
-import { html } from '@codemirror/lang-html';
-import { javascript } from '@codemirror/lang-javascript';
-import { json } from '@codemirror/lang-json';
-import { markdown } from '@codemirror/lang-markdown';
-import { php } from '@codemirror/lang-php';
-import { python } from '@codemirror/lang-python';
-import { rust } from '@codemirror/lang-rust';
-import { sql } from '@codemirror/lang-sql';
-import { xml } from '@codemirror/lang-xml';
-import { yaml } from '@codemirror/lang-yaml';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import {
+  Compartment,
   RangeSetBuilder,
   StateEffect,
   StateField,
@@ -21,11 +11,13 @@ import {
   EditorView,
   gutter,
   GutterMarker,
+  ViewPlugin,
   WidgetType,
   type DecorationSet,
 } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import type { BlameLineInfo, DiffHunk, MergeHunk } from '../../../shared/protocol';
+import { loadedLanguage, loadLanguage } from '../../lib/languages';
 
 export interface DiffDecorationPayload {
   hunks: DiffHunk[];
@@ -471,51 +463,27 @@ export const jetbrainsEditorTheme: Extension = [
   syntaxHighlighting(jetbrainsHighlightStyle),
 ];
 
+/** Colours for the file. The editor opens without waiting for a language that has yet to load. */
 export function languageExtensionForPath(filePath: string): Extension {
-  const lower = filePath.toLowerCase();
-  const ext = lower.includes('.') ? lower.slice(lower.lastIndexOf('.')) : '';
-  switch (ext) {
-    case '.ts':
-      return javascript({ typescript: true });
-    case '.tsx':
-      return javascript({ typescript: true, jsx: true });
-    case '.jsx':
-      return javascript({ jsx: true });
-    case '.js':
-    case '.mjs':
-    case '.cjs':
-      return javascript();
-    case '.php':
-    case '.phtml':
-      return php();
-    case '.html':
-    case '.htm':
-    case '.vue':
-    case '.svelte':
-      return html();
-    case '.css':
-    case '.scss':
-    case '.less':
-      return css();
-    case '.json':
-    case '.jsonc':
-      return json();
-    case '.md':
-    case '.mdx':
-      return markdown();
-    case '.py':
-      return python();
-    case '.rs':
-      return rust();
-    case '.sql':
-      return sql();
-    case '.xml':
-    case '.svg':
-      return xml();
-    case '.yaml':
-    case '.yml':
-      return yaml();
-    default:
-      return [];
+  const ready = loadedLanguage(filePath);
+  if (ready !== undefined) {
+    return ready ?? [];
   }
+  const slot = new Compartment();
+  return [
+    slot.of([]),
+    ViewPlugin.define((view) => {
+      let isOpen = true;
+      void loadLanguage(filePath).then((support) => {
+        if (isOpen && support) {
+          view.dispatch({ effects: slot.reconfigure(support) });
+        }
+      });
+      return {
+        destroy: () => {
+          isOpen = false;
+        },
+      };
+    }),
+  ];
 }

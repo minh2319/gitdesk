@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent } fr
 import { revertHunk } from '../../../shared/linePatch';
 import type { BlameLineInfo, DiffDocument } from '../../../shared/protocol';
 import { highlightLines, splitLine, type Token } from '../../lib/highlightLines';
+import { useLanguage } from '../../lib/languages';
 import { scrollBehavior } from '../../lib/motion';
 import {
   buildUnifiedRows,
@@ -104,13 +105,15 @@ export function UnifiedDiff({
     () => blameLines && new Map(blameLines.map((b) => [b.line, b])),
     [blameLines],
   );
+  const leftLanguage = useLanguage(diffDoc.origPath ?? diffDoc.path);
+  const rightLanguage = useLanguage(diffDoc.path);
   const leftTokens = useMemo(
-    () => highlightLines(diffDoc.leftContent, diffDoc.origPath ?? diffDoc.path),
-    [diffDoc.leftContent, diffDoc.origPath, diffDoc.path],
+    () => highlightLines(diffDoc.leftContent, leftLanguage),
+    [diffDoc.leftContent, leftLanguage],
   );
   const rightTokens = useMemo(
-    () => highlightLines(diffDoc.rightContent, diffDoc.path),
-    [diffDoc.rightContent, diffDoc.path],
+    () => highlightLines(diffDoc.rightContent, rightLanguage),
+    [diffDoc.rightContent, rightLanguage],
   );
 
   useEffect(() => {

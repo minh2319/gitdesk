@@ -13,7 +13,11 @@ export default defineConfig({
     rollupOptions: {
       output: {
         entryFileNames: 'assets/index.js',
-        chunkFileNames: 'assets/[name].js',
+        // The language packages all have an index.js; name their files after the package instead
+        chunkFileNames: ({ facadeModuleId }) => {
+          const language = /@codemirror[\\/](lang-[\w-]+)/.exec(facadeModuleId ?? '')?.[1];
+          return `assets/${language ?? '[name]'}.js`;
+        },
         assetFileNames: (info) =>
           info.name && info.name.endsWith('.css') ? 'assets/index.css' : 'assets/[name][extname]',
       },

@@ -6,27 +6,29 @@
 
 <p align="center">
   <strong>A full Git workspace inside your editor, with an Undo for almost everything.</strong><br>
-  For VS Code, Antigravity, Cursor and Windsurf.
+  For VS Code, Cursor, Antigravity and Windsurf.
 </p>
 
 <p align="center">
+  <a href="https://marketplace.visualstudio.com/items?itemName=gitdesk.gitdesk"><img src="https://img.shields.io/visual-studio-marketplace/v/gitdesk.gitdesk?label=VS%20Code%20Marketplace&color=007acc" alt="VS Code Marketplace"></a>
+  <a href="https://open-vsx.org/extension/gitdesk/gitdesk"><img src="https://img.shields.io/open-vsx/v/gitdesk/gitdesk?label=Open%20VSX&color=a60ee5" alt="Open VSX"></a>
   <a href="https://github.com/minh2319/gitdesk/actions/workflows/ci.yml"><img src="https://github.com/minh2319/gitdesk/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="https://github.com/minh2319/gitdesk/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-3574f0" alt="MIT license"></a>
 </p>
 
 <p align="center">
-  <img src="media/screenshots/diff.png" alt="The commit panel next to an editable side-by-side diff">
+  <img src="media/screenshots/diff.png" alt="The GitDesk commit sidebar next to an editable side-by-side diff">
 </p>
 
-See what changed, fix it in the diff, commit only the lines you mean, and look back through history without leaving the editor.
+See what changed, fix it in the diff, commit only the lines you mean, and explore history without leaving the editor.
 
-> GitDesk is a preview release. It changes real repositories, so please read the [known limits](#known-limits) first.
+> GitDesk changes real repositories, so please read the [known limits](#known-limits) first.
 
 ## Highlights
 
 ### Put a fix in the commit it belongs to
 
-Spotted a mistake from three commits ago? Select the lines and press **Add to Older Commit**. GitDesk finds the commit that wrote that code and adds your fix to it. Your other changes stay as they are, and one click undoes it. If the fix does not fit there, nothing happens.
+Spotted a mistake from three commits ago? Select the lines and press **Add to Older Commit**. GitDesk finds the commit that wrote that code and folds your fix into it. Your other changes stay as they are, and one click undoes it. If the fix does not fit there, nothing happens.
 
 ![Selecting a line, adding it to an older commit, then undoing it](media/screenshots/older-commit.gif)
 
@@ -38,47 +40,58 @@ Select any lines and press **History** to see only the commits that changed them
 
 ### Undo Git itself
 
-GitDesk saves your work before actions that could lose it, such as revert, reset, rebase, pull and commit. Press **Undo** right after, or open the **Recovery** tab later to take back one file or everything. These recovery points stay in your own repository for 30 days (the last 100) and are never pushed.
+GitDesk saves a recovery point before actions that could lose work — revert, reset, rebase, pull, commit, and deleting tags. Press **Undo** right after, or open the **Recovery** tab later to restore one file or everything. Recovery points stay in your own repository for 30 days (the last 100) and are never pushed.
+
+### Compare images right in the diff
+
+Image files render directly in every diff (working tree, Git Log, Stash and Recovery) with dimensions and size changes. View them **Side by Side**, drag a split line with **Swipe**, or cross-fade between versions with **Fade**.
+
+![Side-by-side image diff with dimensions and size change](media/screenshots/image-diff.png)
 
 ### Resolve conflicts with a clear view
 
-Yours, the result and theirs, side by side. Apply everything that does not conflict in one click, then choose a side, or both, for the rest.
+Yours, the merged result, and theirs side by side. Apply everything that does not conflict in one click, then pick a side — or both — for the remaining conflicts.
 
 ![Three-way merge with one conflict left](media/screenshots/merge.png)
 
 ### Read history at a glance
 
-A branch graph with filters for text, author, path, date, and code that was added or removed. Open any commit to see its files and its diff, side by side or unified, and step from file to file. `Ctrl`/`⌘`+click a second commit to see everything that changed between the two as one diff.
+A branch graph with coloured author badges and filters for text, author, path, date, and code that was added or removed. Open any commit to inspect its files and diff (side by side or unified), step from file to file, or `Ctrl`/`⌘`+click a second commit to compare everything that changed between the two.
 
-Branches and tags are listed beside it, in folders by the slashes in their names. Click one to see only its history, double-click a branch to switch to it, and right-click for merge, rebase, push and the rest.
+Branches and tags live in a collapsible folder tree beside the commit list. Click any ref to filter its history, double-click a branch to switch to it, or right-click to merge, rebase, push, tag, delete, or open commits and pull requests on **GitHub, GitLab, or Bitbucket**.
 
-Arrange it the way you like: drag the bars between panes, put the diff below or beside the commit list, or maximize it. The **↗** button opens the diff elsewhere: floating over the Git Log in a window you can move and resize, in an editor tab of its own, or in a new window of the editor (where the editor supports it, such as VS Code 1.85 and later). A diff in its own tab or window follows the file you select in the Git Log; press its link button to keep the file it shows instead. Drag a column heading to make it wider, right-click the headings to hide a column. GitDesk remembers the sizes.
+Arrange the workspace the way you like: drag any pane divider, put the diff below or beside the commit list, maximize it, or use **↗** to pop the diff into a movable floating window, its own editor tab, or a separate editor window. Drag column headings to resize them or right-click to hide columns — GitDesk remembers your layout.
 
-![Branch graph, commit details and diff](media/screenshots/log.png)
+![Git Log with branches and tags tree, author badges, commit details and diff](media/screenshots/log.png)
 
 ## Everything else
 
 | | |
 |---|---|
-| **Commit** | Tick files, single changes or single lines, and see how many lines each adds and removes. Amend, push, reuse earlier messages, or get one suggested; press **Suggest** again for a different one. Drag the bar above the message to make it taller. |
-| **Changelists** | Keep work apart in named lists, each with its own message, and commit one at a time. |
-| **Checks** | A warning before you commit conflict markers, debugger statements and similar leftovers. |
-| **Diff** | Side by side or unified, with syntax colours for some 30 languages, changed words, folding and blame. Edit the right side directly. Images show side by side, or one over the other with a line to drag or a fade between them. |
-| **Compare** | Any file with any branch, or an old commit with your local copy. |
-| **Rewrite** | Interactive rebase by drag and drop, cherry-pick, revert and reset. |
-| **Tags** | Right-click a commit in the Git Log to tag it, with or without a message, and right-click a tagged commit to push or delete the tag. Deleting one can be undone. |
-| **On the web** | Open a commit, a file in it or a branch on GitHub, GitLab or Bitbucket, copy its link, or start a pull request from a branch: right-click it in the Git Log. |
-| **Stash** | See what is inside each stash before you apply it. |
-| **Layout** | Resize every pane of the Git Log, Stash and Recovery tabs by dragging; double-click a bar to reset it. |
-| **Look** | Dark and light themes that follow your editor. |
+| **Commit** | Tick files, single hunks, or single lines. See per-file `+`/`-` line counts, file-type icons, folder guides, and one-click hover actions. Amend, push, reuse earlier messages, or press **Suggest** (press again for alternatives). Drag the divider above the message box to resize it. |
+| **Changelists** | Group unrelated work into named lists, each with its own commit message, and commit one list at a time. |
+| **Checks** | Warns before committing conflict markers, debugger statements, secrets, and oversized files. |
+| **Diff** | Side by side or unified, with on-demand syntax highlighting for 30+ languages (TS/JS, Python, Go, Rust, Java, C/C++, C#, PHP, Kotlin, Swift, Ruby, Shell, PowerShell, SQL, Dockerfile, Protobuf, TOML, YAML and more), inline word diffs, folding, and Git Blame. Edit the right side directly. |
+| **Image Diff** | Compare changed images Side by Side, with a draggable Swipe divider, or Fade slider. |
+| **Compare** | Compare any file against any branch, or compare an older commit against your local working copy. |
+| **Rewrite** | Interactive rebase by drag and drop, cherry-pick, revert (including merge commits), and soft/mixed/hard reset. |
+| **Tags** | Create lightweight or annotated tags on any commit in the Git Log, push them to a chosen remote, or delete them with **Undo**. |
+| **On the web** | Right-click any commit, changed file, or branch in the Git Log to open it on GitHub, GitLab, or Bitbucket, copy its link, or start a pull/merge request. |
+| **Stash** | Inspect every file and diff inside a stash before applying, popping, or dropping it. |
+| **Layout & Themes** | Resize every pane across Git Log, Stash, and Recovery (double-click any divider to reset). Dark and light themes follow your editor automatically. Supports SHA-256 repositories and multi-repo workspaces. |
 
 ## Get started
 
-1. Download the latest `.vsix` from [GitHub Releases](https://github.com/minh2319/gitdesk/releases/latest) and install it via **Extensions → `...` → Install from VSIX...** (or `code --install-extension gitdesk-*.vsix`). You can also search for **GitDesk** once published on the Extensions Marketplace.
-2. Open a folder that contains a Git repository.
-3. Click the GitDesk icon in the Activity Bar and pick a file.
+- **VS Code:** Install from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=gitdesk.gitdesk), search **GitDesk** in Extensions, or run:
+  ```bash
+  code --install-extension gitdesk.gitdesk
+  ```
+- **Cursor, Antigravity & Windsurf:** Search **GitDesk** in Extensions, or install from [Open VSX](https://open-vsx.org/extension/gitdesk/gitdesk).
+- **Manual `.vsix`:** Download the latest package from [GitHub Releases](https://github.com/minh2319/gitdesk/releases/latest) and install via **Extensions → `...` → Install from VSIX...**.
 
-You need Git on your computer. GitDesk uses the same one as your editor (the `git.path` setting). For private remotes, sign in once with a credential helper or an SSH agent: GitDesk never asks for passwords.
+Then open any folder containing a Git repository, click the **GitDesk** icon in the Activity Bar, and select a file.
+
+You need Git on your computer. GitDesk uses the same Git binary as your editor (`git.path`). For private remotes, sign in once with a credential helper or SSH agent — GitDesk never asks for passwords.
 
 ### Shortcuts
 
@@ -89,35 +102,34 @@ You need Git on your computer. GitDesk uses the same one as your editor (the `gi
 | `Ctrl+Shift+Enter` | `⇧⌘Enter` | Commit and push |
 | `Ctrl+S` | `⌘S` | Save the edited file |
 | `F5` | `F5` | Refresh |
-| Arrows, `Space`, `Enter` | Arrows, `Space`, `Enter` | Move in the file list and show each file, include, open |
-| Arrows, `Home`/`End` | Same | Git Log: show the previous or next file in **Changed Files** |
-| `Esc` | `Esc` | Put a floating diff back in the Git Log |
-| Arrows, `Page Up`/`Page Down`, `Home`/`End`, `Enter` | Same | Git Log: move in the commit list, open its first file |
-| `Alt+↑` / `Alt+↓` | `⌥↑` / `⌥↓` | Git Log: previous or next file of the commit |
-| `Ctrl+Click` | `⌘Click` | Git Log: compare a commit with the selected one |
+| Arrows, `Space`, `Enter` | Arrows, `Space`, `Enter` | Move in the file list (auto-previewing each file), include, open |
+| Arrows, `Page Up`/`Page Down`, `Home`/`End`, `Enter` | Same | Git Log: navigate commits and open the first changed file |
+| `Alt+↑` / `Alt+↓` or Arrows in **Changed Files** | `⌥↑` / `⌥↓` | Git Log: step through changed files of a commit |
+| `Ctrl+Click` | `⌘Click` | Git Log: compare two commits as a single diff |
+| `Esc` | `Esc` | Dock a floating diff back into the Git Log |
 
 ### Settings
 
 | Setting | Default | What it does |
 |---|---|---|
-| `gitdesk.useAiForCommitMessages` | `true` | Lets **Suggest** use the AI model of your editor |
+| `gitdesk.useAiForCommitMessages` | `true` | Lets **Suggest** use the AI model provided by your editor |
 
 ## Privacy
 
-GitDesk has no telemetry and no server. It contacts the network only through Git, when you fetch, pull or push.
+GitDesk has no telemetry and no backend server. It only contacts the network through Git when you fetch, pull, or push.
 
-There is one exception, and only when you press **Suggest**: if your editor offers an AI model to extensions, GitDesk sends it the names of the changed files, up to 6,000 characters of the changes, the branch name and recent commit messages. Your editor decides where that model runs. Switch off `gitdesk.useAiForCommitMessages` to work the message out on your computer instead.
+There is one exception, and only when you press **Suggest**: if your editor offers an AI model to extensions, GitDesk sends the changed file names, up to 6,000 characters of the diff, the branch name, and recent commit messages. Your editor decides where that model runs. Turn off `gitdesk.useAiForCommitMessages` to generate suggestions entirely on your computer.
 
 ## Known limits
 
-- **Add to Older Commit** does not work across a merge, or for a commit in which the file had another name. It does not run commit hooks, and signed commits lose their signature.
-- Recovery does not cover ignored files, or new files over 20 MB.
-- The unified view is for reading, staging and reverting. Type in the side-by-side view.
-- Files over 500,000 characters have no syntax colours in the unified view.
+- **Add to Older Commit** does not work across a merge, or for a commit where the file had a different name. It does not run commit hooks, and signed commits lose their signature.
+- Recovery does not cover ignored files, or new untracked files over 20 MB.
+- The unified diff view is for reading, staging, and reverting. Edit directly in the side-by-side view.
+- Files over 500,000 characters omit syntax colours in the unified view.
 
 ## Contribute
 
-Found a problem or missing something? [Open an issue](https://github.com/minh2319/gitdesk/issues). To build it yourself:
+Found a bug or missing something? [Open an issue](https://github.com/minh2319/gitdesk/issues). To build from source:
 
 ```bash
 npm ci
@@ -125,7 +137,9 @@ npm test
 npx vsce package --no-dependencies
 ```
 
-[PROGRESS.md](PROGRESS.md) explains how the code is organised, and [CHANGELOG.md](CHANGELOG.md) lists what is new.
+- [PROGRESS.md](PROGRESS.md) explains how the codebase is organised.
+- [CHANGELOG.md](CHANGELOG.md) lists all release notes.
+- [docs/RELEASING.md](docs/RELEASING.md) documents the automated Marketplace & Open VSX release workflow.
 
 ## License
 

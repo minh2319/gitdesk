@@ -1642,7 +1642,8 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
 
     loadWebSite: async () => {
       const repoRoot = get().activeRepoRoot;
-      if (!repoRoot) {
+      // Branches are read again all the time, but a repository rarely moves to another site
+      if (!repoRoot || get().webSite) {
         return;
       }
       // Without it the menus only lack the items that open a page

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.9.0
+
+### Added
+- Branches and tags are listed beside the commits of the Git Log, in folders by the slashes in their names. Click one to see only its history, double-click a branch to switch to it, and right-click for merge, rebase, rename and delete. The first button of the filter bar hides the list.
+- Create a tag on any commit of the Git Log, with or without a message, push it to a remote you choose, or delete it. **Undo** brings a deleted tag back.
+- Image files show as images in every diff: side by side, one over the other with a line to drag, or fading from the old one to the new one, with their dimensions and size.
+- Open a commit, a file in it or a branch on GitHub, GitLab or Bitbucket, copy its link, or start a pull request from a branch. GitDesk says so when the remote does not have the commit or branch yet.
+- Syntax colours for Go, Java, C, C++, C#, Kotlin, Scala, Dart, Swift, Ruby, Groovy, shell scripts, PowerShell, Dockerfiles, Lua, Perl, R, Protocol Buffers, TOML and ini files.
+- Each author in the Git Log has a coloured circle with their initials. It is made on your computer; nothing is downloaded for it.
+
+### Changed
+- The colours of a language load when a diff first needs them, so the diff view has less than half as much code to load.
+
+### Fixed
+- Reverting or cherry-picking a merge commit works instead of failing.
+- Searching the Git Log finds text such as `[ui]` or `a.b` as typed, instead of reading it as a pattern.
+- Repositories that use SHA-256 open and show their history.
+- In the light theme, the line counts of the selected file can be read.
+
 ## 0.8.7
 
 ### Added

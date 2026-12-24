@@ -2,18 +2,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { RebaseAction, RebasePlanItem, RebaseRunResult } from '../../shared/protocol';
-import { GitError, runGit } from './gitRunner';
+import { assertSafeHash, GitError, runGit } from './gitRunner';
 
-const HEX_HASH_RE = /^[0-9a-f]{4,40}$/i;
 const VALID_ACTIONS = new Set<RebaseAction>(['pick', 'reword', 'squash', 'fixup', 'drop']);
-
-function assertSafeHash(hash: string): string {
-  const trimmed = hash.trim();
-  if (!HEX_HASH_RE.test(trimmed)) {
-    throw new GitError('INVALID_HASH', `Invalid commit hash: ${hash}`);
-  }
-  return trimmed;
-}
 
 /** A plain todo list would drop or fail on merge commits, so stop before touching anything. */
 async function assertNoMergeCommits(repoRoot: string, ontoHash: string): Promise<void> {

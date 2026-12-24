@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+
+### Changed
+- Refreshed README, Marketplace install links, and screenshots/demo GIFs for GitDesk 0.9.
+
 ## 0.9.0
 
 ### Added

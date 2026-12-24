@@ -64,6 +64,7 @@ Arrange it the way you like: drag the bars between panes, put the diff below or 
 | **Diff** | Side by side or unified, with syntax colours, changed words, folding and blame. Edit the right side directly. |
 | **Compare** | Any file with any branch, or an old commit with your local copy. |
 | **Rewrite** | Interactive rebase by drag and drop, cherry-pick, revert and reset. |
+| **Tags** | Right-click a commit in the Git Log to tag it, with or without a message, and right-click a tagged commit to push or delete the tag. Deleting one can be undone. |
 | **Stash** | See what is inside each stash before you apply it. |
 | **Layout** | Resize every pane of the Git Log, Stash and Recovery tabs by dragging; double-click a bar to reset it. |
 | **Look** | Dark and light themes that follow your editor. |

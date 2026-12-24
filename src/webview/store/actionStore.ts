@@ -12,6 +12,7 @@ import type {
   PushTarget,
   RebaseRunResult,
   SnapshotEntry,
+  TagRemotes,
   WhitespaceMode,
 } from '../../shared/protocol';
 import { describeShortcut } from '../lib/platform';
@@ -32,6 +33,8 @@ export type ActionDialog =
   | { kind: 'push'; plan: PushPlan; notice?: string }
   | { kind: 'switchBlocked'; branch: string; isRemote: boolean }
   | { kind: 'renameBranch'; name: string }
+  | { kind: 'createTag'; hash: string; shortHash: string; subject: string }
+  | { kind: 'pushTag'; name: string; remotes: TagRemotes }
   /** Renames the list, or with null makes a new one out of the paths */
   | { kind: 'changelist'; name: string | null; paths: string[] }
   | { kind: 'deleteUnmerged'; name: string }
@@ -60,6 +63,11 @@ interface ActionStoreState {
   rebaseBranch: (onto: string) => Promise<void>;
   renameBranch: (name: string, newName: string) => Promise<void>;
   deleteBranch: (name: string, force: boolean) => Promise<void>;
+  createTag: (name: string, hash: string, message: string) => Promise<void>;
+  deleteTag: (name: string) => Promise<void>;
+  /** Asks where to push the tag: others see it at once, and it may start a release */
+  openPushTagDialog: (name: string) => Promise<void>;
+  pushTag: (name: string, remote: string) => Promise<void>;
   /** Looks up which commits the selected lines belong to and asks which one to change */
   openFixupDialog: (selection: LineSelection) => Promise<void>;
   fixup: (change: FixupChange, target: FixupTarget) => Promise<void>;
@@ -265,6 +273,39 @@ export const useActionStore = create<ActionStoreState>((set, get) => {
         },
         { BRANCH_NOT_MERGED: () => ({ kind: 'deleteUnmerged', name }) },
       );
+    },
+
+    createTag: async (name, hash, message) => {
+      await run('Create tag', async (repoRoot) => {
+        await getBridge().request({ type: 'createTag', repoRoot, name, hash, message });
+        set({ dialog: null });
+        repo().showToast('success', `Created tag ${name}`);
+        await refreshAll();
+      });
+    },
+
+    deleteTag: async (name) => {
+      await run('Delete tag', async (repoRoot) => {
+        await getBridge().request({ type: 'deleteTag', repoRoot, name });
+        repo().showToast('success', `Deleted tag ${name} on this computer`);
+        await refreshAll();
+      });
+    },
+
+    openPushTagDialog: async (name) => {
+      await run('Push tag', async (repoRoot) => {
+        const remotes = await getBridge().request<TagRemotes>({ type: 'getTagRemotes', repoRoot });
+        set({ dialog: { kind: 'pushTag', name, remotes } });
+      });
+    },
+
+    pushTag: async (name, remote) => {
+      useRepoStore.setState({ remoteBusy: 'push' });
+      await run('Push tag', async (repoRoot) => {
+        await getBridge().request({ type: 'pushTag', repoRoot, name, remote });
+        set({ dialog: null });
+        repo().showToast('success', `Pushed tag ${name} to ${remote}`);
+      });
     },
 
     openFixupDialog: async (selection) => {

@@ -344,8 +344,10 @@ async function restoreFiles(
 
   if (meta.indexTree) {
     const staged = await inTree(meta.indexTree);
+    // As long as the hashes of this repository, or git refuses it
+    const noHash = '0'.repeat(meta.indexTree.length);
     const info = paths
-      .map((p) => `${staged.get(p) ?? `0 ${'0'.repeat(40)}`}\t${p}\0`)
+      .map((p) => `${staged.get(p) ?? `0 ${noHash}`}\t${p}\0`)
       .join('');
     await runGit(repoRoot, ['update-index', '-z', '--index-info'], { stdin: info });
   } else {

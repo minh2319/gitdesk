@@ -2373,7 +2373,7 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
     },
 
     openCommitInLog: async (hash) => {
-      if (!hash || hash === '0000000000000000000000000000000000000000') {
+      if (!hash || /^0+$/.test(hash)) {
         return;
       }
       set({ activeTab: 'log' });

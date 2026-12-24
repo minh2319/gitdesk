@@ -36,6 +36,17 @@ export interface RunGitResult {
  */
 export const LITERAL_PATHS = '--literal-pathspecs';
 
+/** A full or shortened commit hash: up to 40 digits, or 64 in a repository that uses SHA-256 */
+export const HEX_HASH_RE = /^[0-9a-f]{4,64}$/i;
+
+export function assertSafeHash(hash: string): string {
+  const trimmed = hash.trim();
+  if (!HEX_HASH_RE.test(trimmed)) {
+    throw new GitError('INVALID_HASH', `Invalid commit hash: ${hash}`);
+  }
+  return trimmed;
+}
+
 let gitPath: Promise<string> = Promise.resolve('git');
 
 /** Uses the git the editor found (its git.path setting, or a search), or else the one on PATH */

@@ -1,7 +1,8 @@
 import type { BlameLineInfo } from '../../shared/protocol';
 import { resolveSafeRepoPath, runGit } from './gitRunner';
 
-const ZERO_HASH = '0000000000000000000000000000000000000000';
+/** The commit git names for lines that are not committed yet */
+const NO_COMMIT_RE = /^0+$/;
 
 interface RawCommitMeta {
   author: string;
@@ -38,7 +39,7 @@ export function parseLinePorcelainBlame(raw: string): BlameLineInfo[] {
   let i = 0;
   while (i < lines.length) {
     const header = lines[i];
-    const m = /^([0-9a-f]{40})\s+(\d+)\s+(\d+)(?:\s+(\d+))?$/.exec(header);
+    const m = /^([0-9a-f]{40}|[0-9a-f]{64})\s+(\d+)\s+(\d+)(?:\s+(\d+))?$/.exec(header);
     if (!m) {
       i += 1;
       continue;
@@ -46,7 +47,7 @@ export function parseLinePorcelainBlame(raw: string): BlameLineInfo[] {
 
     const hash = m[1];
     const finalLine = Number.parseInt(m[3], 10);
-    const uncommitted = hash === ZERO_HASH;
+    const uncommitted = NO_COMMIT_RE.test(hash);
     i += 1;
 
     let author = metaCache.get(hash)?.author ?? '';

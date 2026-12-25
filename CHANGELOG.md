@@ -1,5 +1,45 @@
 # Changelog
 
+## 0.10.0
+
+### Added
+- The editor shows who last changed the line the cursor is on, when, and in which commit, also while the file has unsaved changes. Point at it to open the commit in the Git Log, copy its hash, or open it on the web. It stays off next to GitLens or the inline blame of VS Code unless you turn on `gitdesk.inlineBlame`.
+- Right-click in the editor or the Explorer and pick **GitDesk** to open the diff or history of a file, or to open it on GitHub, GitLab or Bitbucket. In the editor you can also see the history of the selected lines, or copy a link to them.
+- Copy or save a commit as a patch from the Git Log, copy the changes of files as a patch from the sidebar, and copy the comparison of two commits. **GitDesk: Apply Patch from Clipboard** and **Apply Patch from File…** apply one, with **Undo**.
+- **Show Changes Since …** on a branch shows everything it changed since it parted from the current branch.
+- **Delete on Remote…** on a remote branch. It is refused when someone pushed to the branch since you last fetched.
+- **Initialize Repository** for a folder without one.
+- **Toggle Blame of the Whole File** shows who wrote every line, with a bar that goes from orange for new lines to dark blue for old ones.
+- **Toggle Authors Above Functions** shows above each function and class who changed it last and how many people wrote it. It is off until you turn it on (`gitdesk.codeLens`).
+- Step through the versions of a file in the diff of the editor with **Show Previous Version** and **Show Next Version**, also from before it was renamed, or pick one with **Compare with Older Version…**.
+- Worktrees: open a branch in a folder and window of its own, so you can work on two branches without stashing. They are listed below the branches of the Git Log, where you can also remove them.
+- The **⋯** button above the branches of the Git Log opens:
+  - **Remotes…** to add and remove remotes.
+  - **Clean Up Branches…** to delete branches that are merged, or gone from the remote, in one go.
+  - **Contributors…** to see who wrote the current branch, and their commits.
+- **Set Upstream…** on a branch, and a pencil button to rename a stash.
+- Issue numbers such as `#12` in the details of a commit open the issue on GitHub or GitLab, or the pull request on Bitbucket.
+- The Activity Bar icon shows the number of changed files, and the status bar warns about conflicts.
+
+### Changed
+- GitDesk starts with the editor, so its status bar item and inline blame work before the sidebar is first opened.
+
+### Fixed
+- Staging, unstaging and restoring hundreds of files at once works on Windows, where the command line was too long. Stashing that many picked files is refused before anything changes, because Git itself fails halfway.
+- Git Blame, staging lines and merging no longer fail on very long files.
+- Branch names with a comma show correctly in the Git Log.
+- The graph of a filtered Git Log no longer draws lines to commits that are not in the list.
+- In a narrow Git Log the commit message stays readable: the other columns make room instead of covering it.
+- A file opened from another repository is no longer lost while the first repository is still loading.
+- A repository made after GitDesk was opened is noticed without reloading the window.
+- Buttons that confirm a deletion are red instead of blue.
+- The history of selected lines is no longer narrowed by a search typed in the Git Log before.
+- Unticking **Amend** takes the old commit message out again, unless you edited it.
+- A commit opened from elsewhere stays selected when the Git Log refreshes in the background.
+- Opening something in GitDesk no longer moves its tab to another column or window.
+- Links to GitHub work for remotes that use an SSH host alias, such as `github.com-work`.
+- **Suggest** reads file names with accents or spaces correctly, and settings such as `log.showSignature` no longer upset GitDesk.
+
 ## 0.9.1
 
 ### Changed

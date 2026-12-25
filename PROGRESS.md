@@ -1,6 +1,6 @@
 # GitDesk — Progress & Architecture Handoff
 
-> **Current Version:** `0.9.0` (`main` branch)  
+> **Current Version:** `0.10.0` (`main` branch)  
 > **Target:** JetBrains WebStorm / IntelliJ IDEA–grade Git suite natively inside **Antigravity IDE**, **VS Code**, **Cursor**, and **Windsurf** (~620 KB `.vsix`, zero JVM overhead, zero `.idea` clutter).  
 > **Checks:** `npm run typecheck`, `npm test` and `npm run build`, also run by CI on Linux, Windows and macOS.
 
@@ -46,9 +46,16 @@ src/
 │   │   ├── gitFixup.ts            # Moves selected lines into an older commit, built from new objects (no rebase, files untouched)
 │   │   ├── gitTag.ts              # Create, delete and push tags
 │   │   ├── webLinks.ts            # Pages of commits, files and branches on GitHub, GitLab and Bitbucket
-│   │   ├── gitBlame.ts            # git blame --line-porcelain parser & heat-map buckets
+│   │   ├── gitWorktree.ts         # List, add and remove worktrees
+│   │   ├── gitRemote.ts           # Remotes, upstreams and branches that are done with
+│   │   ├── gitContributors.ts     # Who wrote the current branch
+│   │   ├── gitRevisions.ts        # Versions of a file, across renames
+│   │   ├── gitPatch.ts            # Makes and applies patches
+│   │   ├── editorLines.ts         # Finds lines of an open editor in a commit
+│   │   ├── gitBlame.ts            # git blame --porcelain parser & heat-map buckets
 │   │   ├── commitSuggest.ts       # 2-tier commit message generator (vscode.lm + local heuristic)
 │   │   └── repoWatcher.ts         # Native fs.watch on .git/HEAD, .git/index, refs
+│   ├── editor/                    # What shows in the normal editor: blame, code lens, file versions, context menu commands
 │   └── panel/
 │       ├── GitDeskPanel.ts       # Main editor WebviewPanel (Diff / Merge / Git Log / Stash)
 │       ├── GitDeskSidebarView.ts # Activity Bar WebviewViewProvider (Commit sidebar)
@@ -121,6 +128,6 @@ npm run package     # Package .vsix and copy automatically to ~/Downloads/
 
 ## 5. Open Work
 
-Done in 0.8.0 to 0.9.0: see `CHANGELOG.md`.
+Done in 0.8.0 to 0.10.0: see `CHANGELOG.md`.
 
 1. Measure a repository with thousands of changed files before and after the refresh changes.

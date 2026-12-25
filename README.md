@@ -64,6 +64,21 @@ Arrange the workspace the way you like: drag any pane divider, put the diff belo
 
 ![Git Log with branches and tags tree, author badges, commit details and diff](media/screenshots/log.png)
 
+### Answers right where you type
+
+The editor shows who last changed the line you are on, when, and why. Point at it to open that commit. Right-click and pick **GitDesk** for more:
+
+- **Toggle Blame of the Whole File** puts the author and age in front of every line, with a bar from orange for new lines to dark blue for old ones.
+- **Show Previous Version** steps back through the file one commit at a time, even from before it was renamed. **Compare with Older Version…** lets you pick one.
+- See the history of the lines you selected, or copy a link to them on GitHub, GitLab or Bitbucket.
+- **Toggle Authors Above Functions** shows who changed each function last. It is off at first.
+
+![Blame of a whole file, with the last author above every function](media/screenshots/blame.png)
+
+### Two branches at once, no stashing
+
+Right-click a branch in the Git Log and pick **Open in Its Own Folder…**. GitDesk makes a Git worktree and opens it in a new window, so you can review one branch while the other stays exactly as you left it. Your worktrees are listed below the branches.
+
 ## Everything else
 
 | | |
@@ -76,8 +91,11 @@ Arrange the workspace the way you like: drag any pane divider, put the diff belo
 | **Compare** | Compare any file against any branch, or compare an older commit against your local working copy. |
 | **Rewrite** | Interactive rebase by drag and drop, cherry-pick, revert (including merge commits), and soft/mixed/hard reset. |
 | **Tags** | Create lightweight or annotated tags on any commit in the Git Log, push them to a chosen remote, or delete them with **Undo**. |
-| **On the web** | Right-click any commit, changed file, or branch in the Git Log to open it on GitHub, GitLab, or Bitbucket, copy its link, or start a pull/merge request. |
-| **Stash** | Inspect every file and diff inside a stash before applying, popping, or dropping it. |
+| **On the web** | Right-click any commit, changed file, or branch in the Git Log to open it on GitHub, GitLab, or Bitbucket, copy its link, or start a pull/merge request. Issue numbers such as `#12` in a commit are links. |
+| **Patches** | Copy or save a commit, a comparison, or changed files as a patch. Apply one from the clipboard or a file with the **GitDesk: Apply Patch** commands, with **Undo**. |
+| **Branches** | See what a branch changed since it parted from yours, and set its upstream. Delete branches on the remote, unless someone pushed to them since you last fetched. **⋯ → Clean Up Branches…** deletes merged ones in one go. |
+| **People & remotes** | **⋯ → Contributors…** shows who wrote the current branch and when. **⋯ → Remotes…** adds and removes remotes. |
+| **Stash** | Inspect every file and diff inside a stash before applying, popping, or dropping it. Rename a stash in place. |
 | **Layout & Themes** | Resize every pane across Git Log, Stash, and Recovery (double-click any divider to reset). Dark and light themes follow your editor automatically. Supports SHA-256 repositories and multi-repo workspaces. |
 
 ## Get started
@@ -113,6 +131,8 @@ You need Git on your computer. GitDesk uses the same Git binary as your editor (
 | Setting | Default | What it does |
 |---|---|---|
 | `gitdesk.useAiForCommitMessages` | `true` | Lets **Suggest** use the AI model provided by your editor |
+| `gitdesk.codeLens` | `false` | Shows above functions and classes who changed them last, and how many people wrote them |
+| `gitdesk.inlineBlame` | `true` | Shows who last changed the line the cursor is on. Unless you set it, it stays off next to GitLens or the inline blame of VS Code |
 
 ## Privacy
 
@@ -123,7 +143,8 @@ There is one exception, and only when you press **Suggest**: if your editor offe
 ## Known limits
 
 - **Add to Older Commit** does not work across a merge, or for a commit where the file had a different name. It does not run commit hooks, and signed commits lose their signature.
-- Recovery does not cover ignored files, or new untracked files over 20 MB.
+- Recovery does not cover ignored files, new untracked files over 20 MB, branches deleted on a remote, or changes in a worktree you remove.
+- On Windows, many hundreds of picked files cannot be stashed at once. Stash everything, or fewer files.
 - The unified diff view is for reading, staging, and reverting. Edit directly in the side-by-side view.
 - Files over 500,000 characters omit syntax colours in the unified view.
 

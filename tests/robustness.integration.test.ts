@@ -3,6 +3,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { suggestCommitMessage } from '../src/extension/git/commitSuggest';
 import { parseDecorateFullRefs } from '../src/extension/git/gitLog';
+import { parsePorcelainV2Status } from '../src/extension/git/gitStatus';
 import { parseRemoteUrl } from '../src/extension/git/webLinks';
 import { computeNextIndexForHunk } from '../src/shared/hunkPatch';
 import { computeNextIndexForLines } from '../src/shared/linePatch';
@@ -143,6 +144,24 @@ describe('settings and names that Git allows', () => {
     });
     expect(prompt).toContain('tài-liệu/ghi chú.ts (+2/-0)');
     expect(prompt).toContain('+++ b/tài-liệu/ghi chú.ts');
+  });
+
+  it('reads every kind of status entry whose name holds a line break', () => {
+    const o = '0'.repeat(40);
+    const raw = [
+      `1 .M N... 100644 100644 100644 ${o} ${o} a\nb.txt`,
+      `2 R. N... 100644 100644 100644 ${o} ${o} R100 new\nname.txt`,
+      'old\nname.txt',
+      `u UU N... 100644 100644 100644 100644 ${o} ${o} ${o} both\nsides.txt`,
+      '? un\ntracked.txt',
+      '',
+    ].join('\0');
+    expect(parsePorcelainV2Status(raw, '/repo').files.map((f) => [f.path, f.origPath, f.stageState])).toEqual([
+      ['a\nb.txt', undefined, 'unstaged'],
+      ['new\nname.txt', 'old\nname.txt', 'staged'],
+      ['both\nsides.txt', undefined, 'conflicted'],
+      ['un\ntracked.txt', undefined, 'untracked'],
+    ]);
   });
 
   it('reads the status of a file whose name holds a line break', async () => {

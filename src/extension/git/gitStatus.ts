@@ -123,7 +123,8 @@ export function parsePorcelainV2Status(raw: string, repoRoot: string): RepoStatu
 
     if (token.startsWith('1 ')) {
       // 1 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <path>
-      const match = token.match(/^1 (.)(.) \S+ \S+ \S+ \S+ \S+ \S+ (.+)$/);
+      // The s flag, here and below: a file name may hold a line break
+      const match = token.match(/^1 (.)(.) \S+ \S+ \S+ \S+ \S+ \S+ (.+)$/s);
       if (match) {
         const [, indexStatus, worktreeStatus, filePath] = match;
         files.push({
@@ -139,7 +140,7 @@ export function parsePorcelainV2Status(raw: string, repoRoot: string): RepoStatu
 
     if (token.startsWith('2 ')) {
       // 2 <XY> <sub> <mH> <mI> <mW> <hH> <hI> <X><score> <path>\0<origPath>
-      const match = token.match(/^2 (.)(.) \S+ \S+ \S+ \S+ \S+ \S+ \S+ (.+)$/);
+      const match = token.match(/^2 (.)(.) \S+ \S+ \S+ \S+ \S+ \S+ \S+ (.+)$/s);
       const origPath = tokens[i + 1] ?? undefined;
       i += 1;
       if (match) {
@@ -158,7 +159,7 @@ export function parsePorcelainV2Status(raw: string, repoRoot: string): RepoStatu
 
     if (token.startsWith('u ')) {
       // u <XY> <sub> <m1> <m2> <m3> <mW> <h1> <h2> <h3> <path>
-      const match = token.match(/^u (.)(.) \S+ \S+ \S+ \S+ \S+ \S+ \S+ \S+ (.+)$/);
+      const match = token.match(/^u (.)(.) \S+ \S+ \S+ \S+ \S+ \S+ \S+ \S+ (.+)$/s);
       if (match) {
         const [, indexStatus, worktreeStatus, filePath] = match;
         files.push({

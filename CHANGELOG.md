@@ -27,6 +27,7 @@
 ### Fixed
 - Staging, unstaging and restoring hundreds of files at once works on Windows, where the command line was too long. Stashing that many picked files is refused before anything changes, because Git itself fails halfway.
 - Git Blame, staging lines and merging no longer fail on very long files.
+- Changed files whose name holds a line break, which Linux and macOS allow, are no longer missing from the list.
 - Branch names with a comma show correctly in the Git Log.
 - The graph of a filtered Git Log no longer draws lines to commits that are not in the list.
 - In a narrow Git Log the commit message stays readable: the other columns make room instead of covering it.

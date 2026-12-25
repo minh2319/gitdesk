@@ -46,7 +46,7 @@ export function TopToolbar({ compact = false }: { compact?: boolean }) {
   const setThemePreference = useRepoStore((s) => s.setThemePreference);
   const openGitLogPanel = useRepoStore((s) => s.openGitLogPanel);
   const openStashPanel = useRepoStore((s) => s.openStashPanel);
-  const refreshStatus = useRepoStore((s) => s.refreshStatus);
+  const refreshView = useRepoStore((s) => s.refreshView);
   const openActiveInEditor = useRepoStore((s) => s.openActiveInEditor);
   const revealSidebar = useRepoStore((s) => s.revealSidebar);
   const openFolder = useRepoStore((s) => s.openFolder);
@@ -352,9 +352,9 @@ export function TopToolbar({ compact = false }: { compact?: boolean }) {
           type="button"
           className="dl-icon-btn"
           style={compact ? { padding: '0 4px' } : undefined}
-          onClick={() => void refreshStatus(true)}
+          onClick={() => void refreshView()}
           disabled={!activeRepoRoot}
-          title={`Refresh: read the file changes on this computer again (F5 / ${describeShortcut('Mod+R')})`}
+          title={`Refresh: read everything shown here again (F5 / ${describeShortcut('Mod+R')})`}
         >
           <RefreshCw size={13} />
         </button>

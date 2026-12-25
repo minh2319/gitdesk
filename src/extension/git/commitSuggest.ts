@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { CommitSuggestionResult, DisplayStatus, FileChange } from '../../shared/protocol';
 import { getRecentCommitMessages } from './gitOps';
 import { GitError, resolveSafeRepoPath, runGit } from './gitRunner';
-import { getRepoStatus, isBinaryBuffer } from './gitStatus';
+import { getRepoStatus, isBinaryBuffer, parseNumstatZ } from './gitStatus';
 
 export interface DiffFileStat {
   path: string;
@@ -465,24 +465,6 @@ export function pickHeuristicCommitMessage(
   return candidates[Math.abs(variant) % candidates.length];
 }
 
-function parseNumstat(output: string): Map<string, { additions: number; deletions: number }> {
-  const map = new Map<string, { additions: number; deletions: number }>();
-  for (const line of output.split('\n')) {
-    if (!line.trim()) {
-      continue;
-    }
-    const parts = line.split('\t');
-    if (parts.length < 3) {
-      continue;
-    }
-    const additions = parts[0] === '-' ? 0 : Number.parseInt(parts[0], 10) || 0;
-    const deletions = parts[1] === '-' ? 0 : Number.parseInt(parts[1], 10) || 0;
-    const filePath = parts.slice(2).join('\t');
-    map.set(filePath, { additions, deletions });
-  }
-  return map;
-}
-
 async function readUntrackedSample(
   repoRoot: string,
   untrackedFiles: FileChange[],
@@ -579,20 +561,25 @@ export async function suggestCommitMessage(
   const targetFiles =
     scope === 'staged' ? stagedFiles : trackedFiles.length > 0 ? trackedFiles : status.files;
 
-  const numstatArgs =
-    scope === 'staged' ? ['diff', '--cached', '--numstat'] : ['diff', '--numstat'];
-  const patchArgs =
-    scope === 'staged'
-      ? ['diff', '--cached', '-U1', '--no-color']
-      : ['diff', '-U1', '--no-color'];
+  // Names as they are: Git would write "t\303\240i.ts" for one that is not plain ASCII
+  const diffArgs = [
+    '-c',
+    'core.quotepath=false',
+    'diff',
+    ...(scope === 'staged' ? ['--cached'] : []),
+    '--no-ext-diff',
+    '--no-color',
+    '--src-prefix=a/',
+    '--dst-prefix=b/',
+  ];
 
   const [numstatRes, patchRes, recentMessages] = await Promise.all([
-    runGit(repoRoot, numstatArgs, { allowExitCodes: [0, 1, 128] }),
-    runGit(repoRoot, patchArgs, { allowExitCodes: [0, 1, 128] }),
+    runGit(repoRoot, [...diffArgs, '--numstat', '-z'], { allowExitCodes: [0, 1, 128] }),
+    runGit(repoRoot, [...diffArgs, '-U1'], { allowExitCodes: [0, 1, 128] }),
     getRecentCommitMessages(repoRoot, 5),
   ]);
 
-  const statsMap = parseNumstat(String(numstatRes.stdout ?? ''));
+  const statsMap = parseNumstatZ(String(numstatRes.stdout ?? ''));
   const files: DiffFileStat[] = targetFiles.map((f) => {
     const stat = statsMap.get(f.path);
     return {

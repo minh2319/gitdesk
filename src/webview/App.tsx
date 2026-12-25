@@ -1,4 +1,4 @@
-import { FolderOpen, Undo2, X } from 'lucide-react';
+import { FolderOpen, GitBranch, Undo2, X } from 'lucide-react';
 import { lazy, useEffect } from 'react';
 import { ActionDialogs } from './components/ActionDialogs';
 import { CommitSidebar } from './components/CommitSidebar';
@@ -43,9 +43,10 @@ export function App({ surface = 'diff' }: { surface?: WebviewSurface }) {
 
   const confirmSwitchFile = useRepoStore((s) => s.confirmSwitchFile);
   const resolveSaveConflict = useRepoStore((s) => s.resolveSaveConflict);
-  const refreshStatus = useRepoStore((s) => s.refreshStatus);
+  const refreshView = useRepoStore((s) => s.refreshView);
   const stepHunk = useRepoStore((s) => s.stepHunk);
   const openFolder = useRepoStore((s) => s.openFolder);
+  const initRepository = useRepoStore((s) => s.initRepository);
   const dismissToast = useRepoStore((s) => s.dismissToast);
 
   useEffect(() => {
@@ -88,10 +89,10 @@ export function App({ surface = 'diff' }: { surface?: WebviewSurface }) {
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'r') {
         e.preventDefault();
-        void refreshStatus(true, false);
+        void refreshView();
       } else if (e.key === 'F5') {
         e.preventDefault();
-        void refreshStatus(true, false);
+        void refreshView();
       } else if (surface === 'diff' && activeTab === 'diff' && e.key === 'F7') {
         e.preventDefault();
         stepHunk(e.shiftKey ? -1 : 1, true);
@@ -99,7 +100,7 @@ export function App({ surface = 'diff' }: { surface?: WebviewSurface }) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [surface, activeTab, refreshStatus, stepHunk]);
+  }, [surface, activeTab, refreshView, stepHunk]);
 
   const isSidebar = surface === 'sidebar';
   const switchTarget = pendingCompareLeave
@@ -124,12 +125,24 @@ export function App({ surface = 'diff' }: { surface?: WebviewSurface }) {
           <h3>{error ? 'GitDesk could not read your repositories' : 'No Git repository detected'}</h3>
           <p>
             {error ??
-              'Open a workspace folder containing a Git repository to inspect changes with GitDesk.'}
+              'Make a Git repository of the open folder, or open a folder that already has one.'}
           </p>
-          <button type="button" className="dl-icon-btn primary" onClick={() => void openFolder()}>
-            <FolderOpen size={14} />
-            <span>Open Folder</span>
-          </button>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
+            {!error && (
+              <button type="button" className="dl-icon-btn primary" onClick={() => void initRepository()}>
+                <GitBranch size={14} />
+                <span>Initialize Repository</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className={`dl-icon-btn ${error ? 'primary' : 'secondary'}`}
+              onClick={() => void openFolder()}
+            >
+              <FolderOpen size={14} />
+              <span>Open Folder</span>
+            </button>
+          </div>
         </div>
       ) : isSidebar ? (
         <main className="dl-main">

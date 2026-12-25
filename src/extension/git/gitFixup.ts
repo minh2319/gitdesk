@@ -101,7 +101,7 @@ export async function findFixupTargets(repoRoot: string, change: FixupChange): P
     whitespaceMode: change.whitespaceMode,
     editable: false,
   });
-  const byLine = new Map((await getFileBlame(repoRoot, headPath, 'HEAD')).map((b) => [b.line, b]));
+  const byLine = new Map((await getFileBlame(repoRoot, headPath, { rev: 'HEAD' })).map((b) => [b.line, b]));
   const found = new Map<string, Omit<FixupTarget, 'rewrites' | 'isPushed' | 'signed'>>();
   for (const line of blamedLines(doc, change.selection)) {
     const info = byLine.get(line + 1);

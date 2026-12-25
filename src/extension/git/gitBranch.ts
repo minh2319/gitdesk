@@ -11,7 +11,7 @@ import { detectGitOperation } from './gitStatus';
 
 const MAX_PLANNED_COMMITS = 200;
 
-async function assertBranchName(repoRoot: string, rawName: string): Promise<string> {
+export async function assertBranchName(repoRoot: string, rawName: string): Promise<string> {
   const name = rawName.trim();
   const res = await runGit(repoRoot, ['check-ref-format', `refs/heads/${name}`], {
     allowExitCodes: [0, 1],
@@ -30,18 +30,19 @@ async function readLine(repoRoot: string, args: string[]): Promise<string | null
 export async function listBranches(repoRoot: string): Promise<BranchListItem[]> {
   const res = await runGit(repoRoot, [
     'for-each-ref',
-    '--format=%(HEAD)%00%(refname:short)%00%(refname)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(committerdate:relative)%00%(contents:subject)',
+    '--format=%(HEAD)%00%(refname:short)%00%(refname)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(committerdate:relative)%00%(contents:subject)%00%(objectname)',
     'refs/heads',
     'refs/remotes',
   ]);
   const items: BranchListItem[] = [];
   for (const line of String(res.stdout).split('\n').filter(Boolean)) {
-    const [headMark, shortName, fullRef, upstream, track = '', date, subject] = line.split('\0');
+    const [headMark, shortName, fullRef, upstream, track = '', date, subject, hash] = line.split('\0');
     if (!shortName || !fullRef || fullRef.endsWith('/HEAD')) {
       continue;
     }
     items.push({
       name: shortName,
+      hash,
       current: headMark === '*',
       remote: fullRef.startsWith('refs/remotes/'),
       upstream: upstream || undefined,
@@ -158,6 +159,39 @@ export async function deleteBranch(repoRoot: string, rawName: string, force: boo
     }
     throw err;
   }
+}
+
+/** Deletes a branch on its remote, for everyone. Gives the commit it was on, to bring it back with. */
+export async function deleteRemoteBranch(repoRoot: string, rawName: string): Promise<string> {
+  const name = await assertBranchName(repoRoot, rawName);
+  const remotes = String((await runGit(repoRoot, ['remote'])).stdout).split('\n').filter(Boolean);
+  // The longest name that fits: a remote can be called "team/fork" next to one called "team"
+  const remote = remotes.filter((r) => name.startsWith(`${r}/`)).sort((a, b) => b.length - a.length)[0];
+  const tracking = `refs/remotes/${name}`;
+  const hash = await readLine(repoRoot, ['rev-parse', '--verify', '--quiet', tracking]);
+  if (!remote || !hash) {
+    throw new GitError('INVALID_BRANCH_NAME', `${rawName} is not a branch on a remote.`);
+  }
+  const branch = name.slice(remote.length + 1);
+  try {
+    // Only while it is still where the user saw it: someone may have pushed more to it since
+    await runGit(repoRoot, [
+      'push',
+      `--force-with-lease=refs/heads/${branch}:${hash}`,
+      remote,
+      `:refs/heads/${branch}`,
+    ]);
+  } catch (err) {
+    if (err instanceof GitError && /stale info/i.test(err.stderr)) {
+      throw new GitError(
+        'REMOTE_BRANCH_MOVED',
+        `${name} changed on the remote since you last fetched. Nothing was deleted. Fetch and look at it first.`,
+        err.stderr,
+      );
+    }
+    throw err;
+  }
+  return hash;
 }
 
 export async function renameBranch(repoRoot: string, rawName: string, rawNew: string): Promise<void> {

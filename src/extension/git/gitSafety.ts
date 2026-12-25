@@ -11,7 +11,7 @@ import type {
   WhitespaceMode,
 } from '../../shared/protocol';
 import { binaryDiff } from './gitBinary';
-import { GitError, LITERAL_PATHS, resolveSafeRepoEntryPath, runGit } from './gitRunner';
+import { chunkPaths, GitError, LITERAL_PATHS, resolveSafeRepoEntryPath, runGit } from './gitRunner';
 import { detectGitOperation, isBinaryBuffer } from './gitStatus';
 import { parseNameStatusZ } from './gitLog';
 
@@ -339,12 +339,14 @@ async function restoreFiles(
 ): Promise<void> {
   const ref = snapshotRef(id);
   const inTree = async (tree: string): Promise<Map<string, string>> => {
-    const res = await runGit(repoRoot, [LITERAL_PATHS, 'ls-tree', '-r', '-z', tree, '--', ...paths]);
     const entries = new Map<string, string>();
-    for (const line of String(res.stdout).split('\0').filter(Boolean)) {
-      const tab = line.indexOf('\t');
-      const [mode, , oid] = line.slice(0, tab).split(' ');
-      entries.set(line.slice(tab + 1), `${mode} ${oid}`);
+    for (const chunk of chunkPaths(paths)) {
+      const res = await runGit(repoRoot, [LITERAL_PATHS, 'ls-tree', '-r', '-z', tree, '--', ...chunk]);
+      for (const line of String(res.stdout).split('\0').filter(Boolean)) {
+        const tab = line.indexOf('\t');
+        const [mode, , oid] = line.slice(0, tab).split(' ');
+        entries.set(line.slice(tab + 1), `${mode} ${oid}`);
+      }
     }
     return entries;
   };
@@ -375,7 +377,9 @@ async function restoreFiles(
     await runGit(repoRoot, ['update-index', '-z', '--index-info'], { stdin: info });
   } else {
     // The files were in conflict: bring back both sides, as far as git still knows them
-    await runGit(repoRoot, ['update-index', '--unresolve', ...paths.map((p) => `./${p}`)], { allowExitCodes: 'any' });
+    for (const chunk of chunkPaths(paths.map((p) => `./${p}`))) {
+      await runGit(repoRoot, ['update-index', '--unresolve', ...chunk], { allowExitCodes: 'any' });
+    }
   }
 }
 
@@ -517,6 +521,8 @@ function planSnapshot(request: WebviewRequest): SnapshotPlan | null {
       return { label: `Apply ${request.stashRef}` };
     case 'deleteBranch':
       return { label: `Delete branch ${request.name}`, deletedBranch: request.name };
+    case 'applyPatch':
+      return { label: 'Apply patch' };
     case 'deleteTag':
       return { label: `Delete tag ${request.name.trim()}`, deletedTag: request.name.trim() };
     case 'restoreSnapshot':

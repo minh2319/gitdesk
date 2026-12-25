@@ -1,8 +1,8 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import * as vscode from 'vscode';
-import type { Changelist, CommitDiffTarget, Preferences, RepoInfo } from '../../shared/protocol';
-import { findNestedRepos, findRepoRoot, resolveSafeRepoPath } from '../git/gitRunner';
+import type { Changelist, CommitDiffTarget, LogTarget, Preferences, RepoInfo } from '../../shared/protocol';
+import { findNestedRepos, findRepoRoot, resolveSafeRepoPath, runGit } from '../git/gitRunner';
 import type { RpcHostAdapters } from './rpcDispatcher';
 
 const PREFERENCES_KEY = 'preferences';
@@ -66,7 +66,7 @@ export function buildWebviewHtml(
 export function createHostAdapters(options: {
   onRepoDiscovered?: (repoRoot: string) => void;
   onOpenFileDiff: (repoRoot: string, relPath: string, preserveFocus?: boolean) => Promise<void>;
-  onOpenGitLogPanel: (repoRoot: string, pathFilter?: string) => Promise<void>;
+  onOpenGitLogPanel: (repoRoot: string, pathFilter?: string, target?: LogTarget) => Promise<void>;
   onOpenStashPanel: (repoRoot: string) => Promise<void>;
   onOpenRecoveryPanel: (repoRoot: string) => Promise<void>;
   onOpenCommitDiffTab?: (target: CommitDiffTarget, newWindow: boolean) => Promise<{ newWindow: boolean }>;
@@ -151,6 +151,40 @@ export function createHostAdapters(options: {
 
     openFolder: async (): Promise<void> => {
       await vscode.commands.executeCommand('vscode.openFolder');
+    },
+
+    openInNewWindow: async (folder: string): Promise<void> => {
+      await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(folder), {
+        forceNewWindow: true,
+      });
+    },
+
+    initRepository: async (): Promise<boolean> => {
+      const folders = vscode.workspace.workspaceFolders ?? [];
+      const folder =
+        folders.length > 1
+          ? await vscode.window.showWorkspaceFolderPick({ placeHolder: 'Folder to make a Git repository of' })
+          : folders[0];
+      if (!folder) {
+        if (folders.length === 0) {
+          throw new Error('Open a folder first, then make a repository of it.');
+        }
+        return false;
+      }
+      await runGit(folder.uri.fsPath, ['init']);
+      return true;
+    },
+
+    saveTextFile: async (repoRoot, fileName, text): Promise<boolean> => {
+      const target = await vscode.window.showSaveDialog({
+        defaultUri: vscode.Uri.file(path.join(repoRoot, fileName)),
+        filters: { Patch: ['patch', 'diff'] },
+      });
+      if (!target) {
+        return false;
+      }
+      await vscode.workspace.fs.writeFile(target, Buffer.from(text, 'utf8'));
+      return true;
     },
 
     completeWithAi: async (prompt: string): Promise<string | null> => {

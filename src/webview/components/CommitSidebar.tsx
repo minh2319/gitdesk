@@ -1,6 +1,7 @@
 import {
   Archive,
   CheckSquare,
+  ClipboardCopy,
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -492,6 +493,18 @@ export function CommitSidebar({
     e.preventDefault();
   };
 
+  const patchItem = (changed: FileChange[]): ContextMenuItem => ({
+    type: 'item',
+    id: 'copy-patch',
+    label: 'Copy Changes as Patch',
+    icon: <ClipboardCopy size={13} />,
+    onSelect: () =>
+      void useActionStore.getState().copyPatch({
+        kind: 'files',
+        paths: changed.flatMap((f) => (f.origPath ? [f.path, f.origPath] : [f.path])),
+      }),
+  });
+
   const openContextMenuForNode = (node: TreeNode, x: number, y: number) => {
     const items: ContextMenuItem[] = [];
 
@@ -591,6 +604,7 @@ export function CommitSidebar({
               );
             },
           },
+          ...(trackedFiles.length > 0 ? [patchItem(trackedFiles)] : []),
           {
             type: 'item',
             id: 'batch-clear',
@@ -789,6 +803,7 @@ export function CommitSidebar({
             void copyText(baseName).then(() => showToast('info', 'Copied file name'));
           },
         },
+        ...(isUntracked ? [] : [patchItem([file])]),
         {
           type: 'item',
           id: 'reveal-os',

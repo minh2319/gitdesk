@@ -1,6 +1,7 @@
 import type {
   Changelist,
   CommitDiffTarget,
+  LogTarget,
   Preferences,
   RepoInfo,
   RpcRequestEnvelope,
@@ -35,9 +36,11 @@ import {
   listStashes,
   loadStashFileDiff,
   popStash,
+  renameStash,
 } from '../git/gitStash';
 import {
   deleteBranch,
+  deleteRemoteBranch,
   getPushPlan,
   listBranches,
   mergeBranch,
@@ -54,6 +57,10 @@ import {
   runWithSnapshot,
 } from '../git/gitSafety';
 import { createTag, deleteTag, getTagRemotes, listTags, pushTag } from '../git/gitTag';
+import { addRemote, listRemotes, listStaleBranches, removeRemote, setUpstream } from '../git/gitRemote';
+import { addWorktree, getWorktreeFolder, listWorktrees, removeWorktree } from '../git/gitWorktree';
+import { listContributors } from '../git/gitContributors';
+import { applyPatch, createPatch } from '../git/gitPatch';
 import { getWebLink, getWebSite } from '../git/webLinks';
 import { checkCommit } from '../git/commitChecks';
 import {
@@ -88,7 +95,7 @@ export interface RpcHostAdapters {
   listRepos: () => Promise<RepoInfo[]>;
   openInEditor: (repoRoot: string, relPath: string, line: number) => Promise<void>;
   openFileDiff: (repoRoot: string, relPath: string, preserveFocus?: boolean) => Promise<void>;
-  openGitLogPanel: (repoRoot: string, pathFilter?: string) => Promise<void>;
+  openGitLogPanel: (repoRoot: string, pathFilter?: string, target?: LogTarget) => Promise<void>;
   openStashPanel: (repoRoot: string) => Promise<void>;
   openRecoveryPanel: (repoRoot: string) => Promise<void>;
   /** Only where a separate editor tab can be opened */
@@ -105,6 +112,11 @@ export interface RpcHostAdapters {
   openExternal: (url: string) => Promise<void>;
   revealSidebar: () => Promise<void>;
   openFolder: () => Promise<void>;
+  openInNewWindow: (folder: string) => Promise<void>;
+  /** Asks for a folder if there are several. False when the user picked none. */
+  initRepository: () => Promise<boolean>;
+  /** Asks where to save it. False when the user did not say. */
+  saveTextFile: (repoRoot: string, fileName: string, text: string) => Promise<boolean>;
   completeWithAi?: (prompt: string) => Promise<string | null>;
 }
 
@@ -209,6 +221,43 @@ async function handleRequest(request: WebviewRequest, adapters: RpcHostAdapters)
     case 'deleteBranch':
       await deleteBranch(request.repoRoot, request.name, request.force);
       return null;
+    case 'deleteRemoteBranch':
+      return deleteRemoteBranch(request.repoRoot, request.name);
+    case 'setUpstream':
+      await setUpstream(request.repoRoot, request.branch, request.upstream);
+      return null;
+    case 'listStaleBranches':
+      return listStaleBranches(request.repoRoot);
+    case 'listRemotes':
+      return listRemotes(request.repoRoot);
+    case 'addRemote':
+      await addRemote(request.repoRoot, request.name, request.url);
+      return null;
+    case 'removeRemote':
+      await removeRemote(request.repoRoot, request.name);
+      return null;
+    case 'listWorktrees':
+      return listWorktrees(request.repoRoot);
+    case 'addWorktree':
+      return addWorktree(request.repoRoot, request.path, request.branch, request);
+    case 'removeWorktree':
+      await removeWorktree(request.repoRoot, request.path, request.force);
+      return null;
+    case 'openWorktree':
+      await adapters.openInNewWindow(await getWorktreeFolder(request.repoRoot, request.path));
+      return null;
+    case 'listContributors':
+      return listContributors(request.repoRoot);
+    case 'createPatch':
+      return createPatch(request.repoRoot, request.source);
+    case 'savePatch':
+      return adapters.saveTextFile(
+        request.repoRoot,
+        request.fileName,
+        await createPatch(request.repoRoot, request.source),
+      );
+    case 'applyPatch':
+      return applyPatch(request.repoRoot, request.patch);
     case 'createTag':
       await createTag(request.repoRoot, request.name, request.hash, request.message);
       return null;
@@ -268,7 +317,7 @@ async function handleRequest(request: WebviewRequest, adapters: RpcHostAdapters)
       await createBranch(request.repoRoot, request.name, request.checkout);
       return null;
     case 'fetch':
-      await fetchRemote(request.repoRoot);
+      await fetchRemote(request.repoRoot, request.remote);
       return null;
     case 'pull':
       return pullRemote(request.repoRoot, request.strategy);
@@ -278,7 +327,7 @@ async function handleRequest(request: WebviewRequest, adapters: RpcHostAdapters)
     case 'getGitLog':
       return getGitLog(request.repoRoot, request.query);
     case 'getCommitRange':
-      return getCommitRange(request.repoRoot, request.from, request.to);
+      return getCommitRange(request.repoRoot, request.from, request.to, request.sinceFork);
     case 'getCommitDetail':
       return getCommitDetail(request.repoRoot, request.hash);
     case 'loadCommitFileDiff':
@@ -326,6 +375,9 @@ async function handleRequest(request: WebviewRequest, adapters: RpcHostAdapters)
     case 'dropStash':
       await dropStash(request.repoRoot, request.stashRef, request.expectedHash);
       return null;
+    case 'renameStash':
+      await renameStash(request.repoRoot, request.stashRef, request.message, request.expectedHash);
+      return null;
     case 'getRebasePlan':
       return getRebasePlan(request.repoRoot, request.ontoHash);
     case 'runInteractiveRebase':
@@ -358,7 +410,7 @@ async function handleRequest(request: WebviewRequest, adapters: RpcHostAdapters)
       await createBranchAtCommit(request.repoRoot, request.name, request.hash);
       return null;
     case 'openGitLogPanel':
-      await adapters.openGitLogPanel(request.repoRoot, request.pathFilter);
+      await adapters.openGitLogPanel(request.repoRoot, request.pathFilter, request.target);
       return null;
     case 'openCommitDiffTab':
       if (!adapters.openCommitDiffTab) {
@@ -402,6 +454,8 @@ async function handleRequest(request: WebviewRequest, adapters: RpcHostAdapters)
     case 'openFolder':
       await adapters.openFolder();
       return null;
+    case 'initRepository':
+      return adapters.initRepository();
   }
 }
 

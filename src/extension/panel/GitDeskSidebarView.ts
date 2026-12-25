@@ -1,5 +1,10 @@
 import * as vscode from 'vscode';
-import { isMutatingGitRequest, isRpcRequestEnvelope, type HostEventEnvelope } from '../../shared/protocol';
+import {
+  isMutatingGitRequest,
+  isRpcRequestEnvelope,
+  type HostEventEnvelope,
+  type LogTarget,
+} from '../../shared/protocol';
 import type { RefreshScope } from './refresher';
 import { dispatchRpcRequest } from './rpcDispatcher';
 import { buildWebviewHtml, createHostAdapters } from './webviewHtml';
@@ -8,7 +13,7 @@ export interface SidebarViewCallbacks {
   onRepoDiscovered: (repoRoot: string) => void;
   onGitMutated: () => void;
   onOpenFileDiff: (repoRoot: string, relPath: string, preserveFocus?: boolean) => Promise<void>;
-  onOpenGitLogPanel: (repoRoot: string, pathFilter?: string) => Promise<void>;
+  onOpenGitLogPanel: (repoRoot: string, pathFilter?: string, target?: LogTarget) => Promise<void>;
   onOpenStashPanel: (repoRoot: string) => Promise<void>;
   onOpenRecoveryPanel: (repoRoot: string) => Promise<void>;
   onRevealSidebar: () => Promise<void>;
@@ -18,6 +23,7 @@ export class GitDeskSidebarView implements vscode.WebviewViewProvider {
   public static readonly viewId = 'gitdesk.launcher';
   private view: vscode.WebviewView | undefined;
   private webviewReady = false;
+  private badge: vscode.ViewBadge | undefined;
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -27,6 +33,7 @@ export class GitDeskSidebarView implements vscode.WebviewViewProvider {
   resolveWebviewView(webviewView: vscode.WebviewView): void {
     this.view = webviewView;
     this.webviewReady = false;
+    webviewView.badge = this.badge;
 
     webviewView.webview.options = {
       enableScripts: true,
@@ -83,6 +90,21 @@ export class GitDeskSidebarView implements vscode.WebviewViewProvider {
         this.callbacks.onGitMutated();
       }
     });
+  }
+
+  /** The number on the icon in the Activity Bar */
+  public setChangeCount(count: number): void {
+    this.badge =
+      count > 0 ? { value: count, tooltip: `${count} changed file${count === 1 ? '' : 's'}` } : undefined;
+    if (this.view) {
+      this.view.badge = this.badge;
+    }
+  }
+
+  public notifyReposChanged(): void {
+    if (this.webviewReady) {
+      void this.view?.webview.postMessage({ event: 'reposChanged' } satisfies HostEventEnvelope);
+    }
   }
 
   public notifyRefresh(scope: RefreshScope = 'all'): void {

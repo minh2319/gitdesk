@@ -39,8 +39,12 @@ export const GRAPH_LANE_COLORS = [
  * Computes deterministic swim-lane SVG layout for topologically ordered commits.
  * Each commit is placed on the leftmost lane waiting for its hash (or a new lane if it is a branch tip),
  * secondary waiting lanes merge into the node from above, and parents are routed downward cleanly.
+ *
+ * With `isFiltered`, commits in between are missing from the list. A line to one of them would never
+ * end and push all later commits to the right, so only parents in the list are drawn then.
  */
-export function computeCommitGraphLayout(commits: GitLogCommit[]): GraphRowLayout[] {
+export function computeCommitGraphLayout(commits: GitLogCommit[], isFiltered = false): GraphRowLayout[] {
+  const listed = isFiltered ? new Set(commits.map((c) => c.hash)) : null;
   const rows: GraphRowLayout[] = [];
   let activeLanes: Array<LaneSlot | null> = [];
   let nextColor = 0;
@@ -67,6 +71,7 @@ export function computeCommitGraphLayout(commits: GitLogCommit[]): GraphRowLayou
   };
 
   for (const commit of commits) {
+    const parents = listed ? commit.parents.filter((p) => listed.has(p)) : commit.parents;
     // 1. Find all lanes currently expecting this commit hash
     const matchingIndices: number[] = [];
     for (let i = 0; i < activeLanes.length; i++) {
@@ -105,9 +110,9 @@ export function computeCommitGraphLayout(commits: GitLogCommit[]): GraphRowLayou
     const nextLanes: Array<LaneSlot | null> = [...activeLanes];
     const bottomEdges: GraphEdge[] = [];
 
-    if (commit.parents.length > 0) {
+    if (parents.length > 0) {
       // First parent tries to stay on nodeLane unless another lane is already waiting for it
-      const firstParent = commit.parents[0];
+      const firstParent = parents[0];
       const existingFirstIdx = nextLanes.findIndex((s) => s?.expectedHash === firstParent);
       if (existingFirstIdx !== -1) {
         bottomEdges.push({
@@ -125,8 +130,8 @@ export function computeCommitGraphLayout(commits: GitLogCommit[]): GraphRowLayou
       }
 
       // Additional merge parents
-      for (let p = 1; p < commit.parents.length; p++) {
-        const parentHash = commit.parents[p];
+      for (let p = 1; p < parents.length; p++) {
+        const parentHash = parents[p];
         const existingIdx = nextLanes.findIndex((s) => s?.expectedHash === parentHash);
         if (existingIdx !== -1) {
           bottomEdges.push({

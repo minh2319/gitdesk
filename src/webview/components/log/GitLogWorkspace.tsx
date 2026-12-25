@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  ClipboardCopy,
   Columns2,
   Code,
   Copy,
@@ -57,6 +58,7 @@ import { copyText } from '../../lib/copyText';
 import { describeShortcut } from '../../lib/platform';
 import { useActionStore } from '../../store/actionStore';
 import { useRepoStore } from '../../store/repoStore';
+import { IssueText } from '../IssueText';
 import { AuthorBadge } from '../AuthorBadge';
 import { ContextMenu, type ContextMenuItem } from '../ContextMenu';
 import { BinaryDiff } from '../diff/BinaryDiff';
@@ -271,7 +273,8 @@ export function GitLogWorkspace() {
   const closeCommitDiff = useRepoStore((s) => s.closeCommitDiff);
   const runCommitAction = useRepoStore((s) => s.runCommitAction);
   const createBranchAtCommit = useRepoStore((s) => s.createBranchAtCommit);
-  const { openDialog, openPushTagDialog, deleteTag, openWebLink, copyWebLink } = useActionStore.getState();
+  const { openDialog, openPushTagDialog, deleteTag, openWebLink, copyWebLink, copyPatch, savePatch } =
+    useActionStore.getState();
   const saveCompareLocalContent = useRepoStore((s) => s.saveCompareLocalContent);
   const getRebasePlan = useRepoStore((s) => s.getRebasePlan);
   const runInteractiveRebase = useRepoStore((s) => s.runInteractiveRebase);
@@ -283,7 +286,11 @@ export function GitLogWorkspace() {
   const [pathInput, setPathInput] = useState(logQuery.path ?? '');
   const [contentInput, setContentInput] = useState(logQuery.content ?? '');
 
-  // Keep local pathInput synced when opened via "Show File History"
+  // Filters also change from elsewhere, such as the history of a file or the commits of one person.
+  // Without this, the old text of a field would be put back a moment later.
+  useEffect(() => setSearchInput(logQuery.search ?? ''), [logQuery.search]);
+  useEffect(() => setAuthorInput(logQuery.author ?? ''), [logQuery.author]);
+  useEffect(() => setContentInput(logQuery.content ?? ''), [logQuery.content]);
   useEffect(() => {
     setPathInput(logQuery.path ?? '');
   }, [logQuery.path]);
@@ -325,9 +332,20 @@ export function GitLogWorkspace() {
     return () => ro.disconnect();
   }, []);
 
-  const graphRows = useMemo(() => computeCommitGraphLayout(logCommits), [logCommits]);
+  const isListFiltered = Boolean(
+    logQuery.lines ||
+      logQuery.search?.trim() ||
+      logQuery.author?.trim() ||
+      logQuery.path?.trim() ||
+      logQuery.content ||
+      logQuery.sinceDays,
+  );
+  const graphRows = useMemo(
+    () => computeCommitGraphLayout(logCommits, isListFiltered),
+    [logCommits, isListFiltered],
+  );
   const maxVisibleLanes = useMemo(
-    () => Math.min(12, Math.max(2, ...graphRows.map((r) => r.laneCount))),
+    () => Math.min(12, graphRows.reduce((most, r) => Math.max(most, r.laneCount), 2)),
     [graphRows],
   );
   const graphColWidth = Math.max(40, 14 + maxVisibleLanes * LANE_STEP);
@@ -541,6 +559,20 @@ export function GitLogWorkspace() {
         onSelect: () => {
           void copyText(commit.subject).then(() => showToast('info', 'Copied commit subject'));
         },
+      },
+      {
+        type: 'item',
+        id: 'copy-patch',
+        label: 'Copy as Patch',
+        icon: <ClipboardCopy size={13} />,
+        onSelect: () => void copyPatch({ kind: 'commit', hash: commit.hash }),
+      },
+      {
+        type: 'item',
+        id: 'save-patch',
+        label: 'Save as Patch…',
+        icon: <Save size={13} />,
+        onSelect: () => void savePatch({ kind: 'commit', hash: commit.hash }, `${commit.shortHash}.patch`),
       },
       ...webMenuItems({ kind: 'commit', hash: commit.hash }),
     ];
@@ -1049,6 +1081,16 @@ export function GitLogWorkspace() {
                     <button
                       type="button"
                       className="dl-icon-btn"
+                      title="Copy these changes as a patch"
+                      onClick={() =>
+                        void copyPatch({ kind: 'range', from: commitDetail.rangeFrom!, to: commitDetail.hash })
+                      }
+                    >
+                      <ClipboardCopy size={12} />
+                    </button>
+                    <button
+                      type="button"
+                      className="dl-icon-btn"
                       title="Stop comparing and show this commit alone"
                       onClick={() => void selectCommit(commitDetail.hash)}
                     >
@@ -1060,9 +1102,13 @@ export function GitLogWorkspace() {
                   className={`dl-commit-meta-card ${commitMessagePane.size !== undefined ? 'sized' : ''}`}
                   style={paneStyle(commitMessagePane.size, 'height', 90)}
                 >
-                  <div className="dl-commit-meta-subject">{commitDetail.subject}</div>
+                  <div className="dl-commit-meta-subject">
+                    <IssueText text={commitDetail.subject} />
+                  </div>
                   {commitDetail.body && (
-                    <pre className="dl-commit-meta-body">{commitDetail.body}</pre>
+                    <pre className="dl-commit-meta-body">
+                      <IssueText text={commitDetail.body} />
+                    </pre>
                   )}
                   <div className="dl-commit-meta-row">
                     <span>

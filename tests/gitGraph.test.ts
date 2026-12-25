@@ -17,6 +17,17 @@ function mkCommit(hash: string, parents: string[]): GitLogCommit {
 }
 
 describe('computeCommitGraphLayout', () => {
+  it('stays narrow when a filter leaves out the commits in between', () => {
+    const commits = Array.from({ length: 30 }, (_, i) => mkCommit(`hit${i}`, [`hidden${i}`]));
+    commits.push(mkCommit('child', ['last']), mkCommit('last', ['gone']));
+    const rows = computeCommitGraphLayout(commits, true);
+    expect(rows.every((r) => r.lane === 0 && r.laneCount === 1)).toBe(true);
+    // Neighbours that are both in the list are still joined
+    expect(rows.at(-2)!.bottomEdges).toHaveLength(1);
+    expect(rows.at(-1)!.topEdges).toHaveLength(1);
+    expect(rows.at(-1)!.bottomEdges).toEqual([]);
+  });
+
   it('keeps linear history on lane 0 with single vertical edges', () => {
     const commits = [mkCommit('c3', ['c2']), mkCommit('c2', ['c1']), mkCommit('c1', [])];
     const rows = computeCommitGraphLayout(commits);

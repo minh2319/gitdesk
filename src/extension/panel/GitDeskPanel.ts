@@ -5,6 +5,7 @@ import {
   isRpcRequestEnvelope,
   type CommitDiffTarget,
   type HostEventEnvelope,
+  type LogTarget,
 } from '../../shared/protocol';
 import type { RefreshScope } from './refresher';
 import { dispatchRpcRequest } from './rpcDispatcher';
@@ -64,7 +65,7 @@ export class GitDeskPanel {
   private readonly disposables: vscode.Disposable[] = [];
   private pendingFocus: FocusTarget | undefined;
   private pendingTab:
-    | { tab: WorkspaceTab; repoRoot?: string; pathFilter?: string }
+    | { tab: WorkspaceTab; repoRoot?: string; pathFilter?: string; target?: LogTarget }
     | undefined;
   private pendingCommitDiff: CommitDiffTarget | undefined;
   /** A separate diff tab, rather than the main panel */
@@ -125,6 +126,7 @@ export class GitDeskPanel {
               tab: this.pendingTab.tab,
               repoRoot: this.pendingTab.repoRoot,
               pathFilter: this.pendingTab.pathFilter,
+              target: this.pendingTab.target,
             });
             this.pendingTab = undefined;
           }
@@ -144,8 +146,8 @@ export class GitDeskPanel {
           onOpenFileDiff: async (repoRoot, relPath) => {
             this.focusFile({ repoRoot, path: relPath });
           },
-          onOpenGitLogPanel: async (repoRoot, pathFilter) => {
-            this.openTab('log', repoRoot, pathFilter);
+          onOpenGitLogPanel: async (repoRoot, pathFilter, target) => {
+            this.openTab('log', repoRoot, pathFilter, target);
           },
           onOpenStashPanel: async (repoRoot) => {
             this.openTab('stash', repoRoot);
@@ -197,16 +199,16 @@ export class GitDeskPanel {
     callbacks: DiffPanelCallbacks = {},
     preserveFocus = false,
   ): void {
-    const column = vscode.window.activeTextEditor?.viewColumn ?? vscode.ViewColumn.One;
-
     if (GitDeskPanel.currentPanel) {
-      GitDeskPanel.currentPanel.panel.reveal(column, preserveFocus);
+      // Without a column it stays where the user put it, also in a window of its own
+      GitDeskPanel.currentPanel.panel.reveal(undefined, preserveFocus);
       if (focusTarget) {
         GitDeskPanel.currentPanel.focusFile(focusTarget);
       }
       return;
     }
 
+    const column = vscode.window.activeTextEditor?.viewColumn ?? vscode.ViewColumn.One;
     const panel = GitDeskPanel.createWebviewPanel(extensionUri, 'GitDesk — Git Diff', column, preserveFocus);
     GitDeskPanel.currentPanel = new GitDeskPanel(panel, extensionUri, focusTarget, callbacks);
   }
@@ -247,6 +249,13 @@ export class GitDeskPanel {
     }
   }
 
+  public static notifyReposChanged(): void {
+    const panel = GitDeskPanel.currentPanel;
+    if (panel?.webviewReady) {
+      panel.postEvent({ event: 'reposChanged' });
+    }
+  }
+
   public static disposeAll(): void {
     GitDeskPanel.currentPanel?.dispose();
     for (const detached of [...GitDeskPanel.detachedPanels]) {
@@ -281,12 +290,12 @@ export class GitDeskPanel {
     this.postEvent({ event: 'focusFile', repoRoot: target.repoRoot, path: target.path });
   }
 
-  public openTab(tab: WorkspaceTab, repoRoot?: string, pathFilter?: string): void {
+  public openTab(tab: WorkspaceTab, repoRoot?: string, pathFilter?: string, target?: LogTarget): void {
     if (!this.webviewReady) {
-      this.pendingTab = { tab, repoRoot, pathFilter };
+      this.pendingTab = { tab, repoRoot, pathFilter, target };
       return;
     }
-    this.postEvent({ event: 'openTab', tab, repoRoot, pathFilter });
+    this.postEvent({ event: 'openTab', tab, repoRoot, pathFilter, target });
   }
 
   public notifyRefresh(scope: RefreshScope = 'all'): void {

@@ -6,6 +6,15 @@ import { changelistMessage } from '../lib/changelists';
 import { useChangelistStore } from '../store/changelistStore';
 import { useRepoStore } from '../store/repoStore';
 import { Modal } from './Modal';
+import {
+  AddWorktreeDialog,
+  CleanUpDialog,
+  ContributorsDialog,
+  RemotesDialog,
+  RemoveWorktreeDialog,
+  RenameStashDialog,
+  UpstreamDialog,
+} from './RepoDialogs';
 
 function Cancel({ label = 'Cancel' }: { label?: string }) {
   const closeDialog = useActionStore((s) => s.closeDialog);
@@ -48,11 +57,23 @@ function PullDialog({ reason }: { reason: 'diverged' | 'localChanges' }) {
 function NoRemoteDialog() {
   const closeDialog = useActionStore((s) => s.closeDialog);
   return (
-    <Modal title="No remote yet" onClose={closeDialog} actions={<Cancel label="Close" />}>
-      <p>
-        Connect this repository to a server first, for example with{' '}
-        <code>git remote add origin &lt;url&gt;</code>.
-      </p>
+    <Modal
+      title="No remote yet"
+      onClose={closeDialog}
+      actions={
+        <>
+          <Cancel />
+          <button
+            type="button"
+            className="dl-icon-btn primary"
+            onClick={() => void useActionStore.getState().openRemotesDialog()}
+          >
+            Add Remote…
+          </button>
+        </>
+      }
+    >
+      <p>Connect this repository to a server first, such as an empty repository on GitHub.</p>
     </Modal>
   );
 }
@@ -520,7 +541,7 @@ function FixupDialog({ change, targets }: { change: FixupChange; targets: FixupT
 
 export function ActionDialogs() {
   const dialog = useActionStore((s) => s.dialog);
-  const { closeDialog, switchBranch, deleteBranch } = useActionStore.getState();
+  const { closeDialog, switchBranch, deleteBranch, deleteRemoteBranch } = useActionStore.getState();
   switch (dialog?.kind) {
     case undefined:
       return null;
@@ -569,6 +590,44 @@ export function ActionDialogs() {
           <p>
             GitDesk can set them aside, switch to <code>{dialog.branch}</code> and put them back. If they
             do not fit, you get a conflict to resolve and nothing is lost.
+          </p>
+        </Modal>
+      );
+    case 'addWorktree':
+      return <AddWorktreeDialog branch={dialog.branch} mainFolder={dialog.mainFolder} />;
+    case 'removeWorktree':
+      return <RemoveWorktreeDialog worktree={dialog.worktree} isDirty={dialog.isDirty} />;
+    case 'remotes':
+      return <RemotesDialog remotes={dialog.remotes} />;
+    case 'upstream':
+      return <UpstreamDialog branch={dialog.branch} upstream={dialog.upstream} />;
+    case 'cleanUp':
+      return <CleanUpDialog branches={dialog.branches} />;
+    case 'contributors':
+      return <ContributorsDialog people={dialog.people} />;
+    case 'renameStash':
+      return <RenameStashDialog stash={dialog.stash} />;
+    case 'deleteRemoteBranch':
+      return (
+        <Modal
+          title={`Delete ${dialog.name} on the remote?`}
+          onClose={closeDialog}
+          actions={
+            <>
+              <Cancel />
+              <button
+                type="button"
+                className="dl-icon-btn danger active"
+                onClick={() => void deleteRemoteBranch(dialog.name)}
+              >
+                Delete for Everyone
+              </button>
+            </>
+          }
+        >
+          <p>
+            Everyone who uses this remote loses the branch, and Undo cannot bring it back. A local branch of
+            the same name stays.
           </p>
         </Modal>
       );

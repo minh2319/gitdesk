@@ -158,7 +158,7 @@ export function computeThreeWayMerge(
       const p = parts[i];
       const count = p.count ?? p.value.length;
       if (!p.added && !p.removed) {
-        resultLines.push(...p.value);
+        p.value.forEach((l) => resultLines.push(l));
         lIdx += count;
         rIdx += count;
         i += 1;

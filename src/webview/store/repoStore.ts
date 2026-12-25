@@ -16,7 +16,9 @@ import type {
   GitLogQuery,
   GitStashEntry,
   HunkBaseline,
+  LineRange,
   LineSelection,
+  LogTarget,
   MergeDocument,
   RebasePlanItem,
   RebaseRunResult,
@@ -154,6 +156,12 @@ interface RepoStoreState {
   init: () => Promise<void>;
   selectRepo: (repoRoot: string) => Promise<void>;
   refreshStatus: (preserveSelection?: boolean, background?: boolean) => Promise<void>;
+  /** Looks again for repositories in the workspace */
+  reloadRepos: () => Promise<void>;
+  /** Reads everything the open tab shows again */
+  refreshView: () => Promise<void>;
+  /** Makes a repository of the open folder */
+  initRepository: () => Promise<void>;
   /** With `preserveFocus`, the sidebar keeps the keyboard while the diff opens */
   requestSelectFile: (relPath: string, preserveFocus?: boolean) => Promise<void>;
   confirmSwitchFile: (action: 'save' | 'discard' | 'cancel') => Promise<void>;
@@ -207,7 +215,9 @@ interface RepoStoreState {
   compareWithSelectedCommit: (hash: string) => Promise<void>;
   /** Shows the diff of the previous or next file of the commit */
   stepCommitFile: (delta: 1 | -1) => Promise<void>;
-  openGitLogPanel: (pathFilter?: string) => Promise<void>;
+  openGitLogPanel: (pathFilter?: string, target?: LogTarget) => Promise<void>;
+  /** Opens the Git Log on a commit, the history of some lines, or a comparison */
+  showInLog: (target: LogTarget) => Promise<void>;
   openStashPanel: () => Promise<void>;
   openRecoveryPanel: () => Promise<void>;
   /** With `keepPages`, as many commits as are shown now are loaded again */
@@ -352,11 +362,23 @@ let hostEventsBound = false;
 let preferencesLoaded = false;
 let initializingRepos = false;
 let pendingFocusDuringInit: { repoRoot: string; path: string } | null = null;
-let pendingTabDuringInit: { tab: MainWorkspaceTab; repoRoot?: string; pathFilter?: string } | null =
-  null;
+let pendingTabDuringInit: {
+  tab: MainWorkspaceTab;
+  repoRoot?: string;
+  pathFilter?: string;
+  target?: LogTarget;
+} | null = null;
 let pendingCommitDiffDuringInit: CommitDiffTarget | null = null;
 let refreshInFlight = false;
-let refreshQueued: { preserveSelection: boolean; background: boolean } | null = null;
+let refreshQueued: {
+  preserveSelection: boolean;
+  background: boolean;
+  /** Settles once this refresh has run, for whoever needs what it reads */
+  done: Promise<void>;
+  finish: () => void;
+} | null = null;
+/** The message Amend put in the commit box, to take it out again when Amend is switched off */
+let amendedMessage: string | null = null;
 
 function activeHunkStillNearby(
   prevDoc: DiffDocument | null,
@@ -415,6 +437,7 @@ export function resetRepoStoreForTest(): void {
   pendingCommitDiffDuringInit = null;
   refreshInFlight = false;
   refreshQueued = null;
+  amendedMessage = null;
   openCleanPath = null;
   useRepoStore.setState({
     surface: 'diff',
@@ -699,6 +722,16 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
     }
   }
 
+  function openLineHistory(lines: LineRange): void {
+    set((state) => ({
+      logQuery: { ...state.logQuery, lines, search: '', author: '', sinceDays: 0 },
+      // Starts with the newest commit of this history, even if another one of it was open
+      selectedCommitHash: null,
+      ...NO_COMMIT_DIFF,
+    }));
+    get().setActiveTab('log');
+  }
+
   /** Asks before an unsaved Compare with Local draft is left behind. True if the caller must stop. */
   function askBeforeLeavingDraft(target: string, run: () => Promise<void>): boolean {
     if (!get().compareDirty) {
@@ -709,7 +742,7 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
   }
 
   /** Shows what changed from one commit to another as if it were the detail of one commit */
-  async function loadCommitRange(from: string, to: string): Promise<void> {
+  async function loadCommitRange(from: string, to: string, sinceFork = false): Promise<void> {
     const repoRoot = get().activeRepoRoot;
     if (!repoRoot) {
       return;
@@ -725,9 +758,15 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
       get().selectedCommitHash !== to ||
       get().compareFromHash !== from;
     try {
-      const detail = await getBridge().request<CommitDetail>({ type: 'getCommitRange', repoRoot, from, to });
+      const detail = await getBridge().request<CommitDetail>({
+        type: 'getCommitRange',
+        repoRoot,
+        from,
+        to,
+        sinceFork,
+      });
       if (!isStale()) {
-        set({ commitDetail: detail, commitDetailLoading: false });
+        set({ commitDetail: detail, compareFromHash: detail.rangeFrom ?? from, commitDetailLoading: false });
       }
     } catch (err) {
       if (!isStale()) {
@@ -962,6 +1001,7 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
                 tab: evt.tab,
                 repoRoot: evt.repoRoot,
                 pathFilter: evt.pathFilter,
+                target: evt.target,
               };
               return;
             }
@@ -969,7 +1009,11 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
               if (evt.repoRoot && get().activeRepoRoot !== evt.repoRoot) {
                 await get().selectRepo(evt.repoRoot);
               }
-              get().setActiveTab(evt.tab, evt.pathFilter);
+              if (evt.target) {
+                await get().showInLog(evt.target);
+              } else {
+                get().setActiveTab(evt.tab, evt.pathFilter);
+              }
             })();
           } else if (evt.event === 'openCommitDiff') {
             if (initializingRepos) {
@@ -985,7 +1029,15 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
             if (get().pinnedCommitDiff && get().followingGitLog) {
               void showPinnedCommitDiff(evt.target);
             }
+          } else if (evt.event === 'reposChanged') {
+            void get().reloadRepos();
           } else if (evt.event === 'refreshRequested') {
+            if (!get().activeRepoRoot) {
+              if (!evt.filesOnly) {
+                void get().reloadRepos(); // Someone may have run "git init"
+              }
+              return;
+            }
             void get().refreshStatus(true, true);
             if (evt.filesOnly) {
               const { commitDiffMode, selectedCommitFile, compareDirty } = get();
@@ -1052,7 +1104,9 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
             ? repos.find((r) => r.repoRoot === tabTarget.repoRoot)?.repoRoot
             : undefined) ?? repos[0].repoRoot;
         await get().selectRepo(initialRepo);
-        if (tabTarget) {
+        if (tabTarget?.target) {
+          await get().showInLog(tabTarget.target);
+        } else if (tabTarget) {
           get().setActiveTab(tabTarget.tab, tabTarget.pathFilter);
         }
       } catch (err) {
@@ -1072,6 +1126,8 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
       openCleanPath = null;
       set({
         activeRepoRoot: repoRoot,
+        // The files of the other repository must not be taken for files of this one
+        ...(repoRoot === get().activeRepoRoot ? {} : { status: null }),
         selectedPath: null,
         diffDoc: null,
         mergeDoc: null,
@@ -1113,12 +1169,18 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         return;
       }
       if (refreshInFlight) {
-        refreshQueued = {
-          preserveSelection: refreshQueued
-            ? refreshQueued.preserveSelection && preserveSelection
-            : preserveSelection,
-          background: refreshQueued ? refreshQueued.background && background : background,
-        };
+        // Whoever waits for this needs a status from after now, not the one being read
+        if (refreshQueued) {
+          refreshQueued.preserveSelection &&= preserveSelection;
+          refreshQueued.background &&= background;
+        } else {
+          let finish = () => {};
+          const done = new Promise<void>((resolve) => {
+            finish = resolve;
+          });
+          refreshQueued = { preserveSelection, background, done, finish };
+        }
+        await refreshQueued.done;
         return;
       }
       refreshInFlight = true;
@@ -1165,8 +1227,49 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         if (refreshQueued) {
           const next = refreshQueued;
           refreshQueued = null;
-          void get().refreshStatus(next.preserveSelection, next.background);
+          void get().refreshStatus(next.preserveSelection, next.background).finally(next.finish);
         }
+      }
+    },
+
+    reloadRepos: async () => {
+      const found = await getBridge().listRepos().catch(() => null);
+      if (!found || initializingRepos) {
+        return;
+      }
+      const { activeRepoRoot, repos } = get();
+      if (!activeRepoRoot) {
+        if (found.length > 0) {
+          await get().init();
+        }
+        return;
+      }
+      // The open one stays, also when it is outside the workspace and was opened from a file
+      const open = repos.find((r) => r.repoRoot === activeRepoRoot);
+      const isListed = found.some((r) => r.repoRoot === activeRepoRoot);
+      set({ repos: open && !isListed ? [...found, open] : found });
+    },
+
+    refreshView: async () => {
+      void get().reloadRepos();
+      await get().refreshStatus(true);
+      if (get().activeTab === 'log') {
+        void get().loadBranches();
+        void get().loadTags();
+        await get().loadGitLog(true, true);
+      } else if (get().activeTab === 'stash') {
+        await get().loadStashes();
+      }
+    },
+
+    initRepository: async () => {
+      try {
+        if (await getBridge().request<boolean>({ type: 'initRepository' })) {
+          await get().init();
+        }
+      } catch (err) {
+        const formatted = formatError(err);
+        set({ toast: makeToast('error', formatted.text, formatted.detail) });
       }
     },
 
@@ -1471,10 +1574,18 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         return;
       }
       set({ amend: checked, commitError: null });
+      if (!checked) {
+        if (amendedMessage !== null && state.commitMessage === amendedMessage) {
+          set({ commitMessage: '' });
+        }
+        amendedMessage = null;
+        return;
+      }
       if (checked && !state.commitMessage.trim() && state.activeRepoRoot) {
         try {
           const lastMsg = await getBridge().getLastCommitMessage(state.activeRepoRoot);
           if (get().amend && !get().commitMessage.trim()) {
+            amendedMessage = lastMsg;
             set({ commitMessage: lastMsg });
           }
         } catch {
@@ -1886,16 +1997,46 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
       }
     },
 
-    openGitLogPanel: async (pathFilter) => {
+    openGitLogPanel: async (pathFilter, target) => {
       const repoRoot = get().activeRepoRoot;
       if (!repoRoot) {
         return;
       }
       if (get().surface === 'diff') {
-        get().setActiveTab('log', pathFilter);
+        if (target) {
+          await get().showInLog(target);
+        } else {
+          get().setActiveTab('log', pathFilter);
+        }
         return;
       }
-      await getBridge().openGitLogPanel(repoRoot, pathFilter);
+      await getBridge().request({ type: 'openGitLogPanel', repoRoot, pathFilter, target });
+    },
+
+    showInLog: async (target) => {
+      const label = target.kind === 'commit' ? target.hash.slice(0, 7) : 'the Git Log';
+      if (askBeforeLeavingDraft(label, () => get().showInLog(target))) {
+        return;
+      }
+      if (target.kind === 'lines') {
+        openLineHistory(target.lines);
+        return;
+      }
+      set({ activeTab: 'log', ...(get().pinnedCommitDiff ? { pinnedCommitDiff: false, logDiffMaximized: false } : {}) });
+      if (get().branches.length === 0) {
+        void get().loadBranches();
+      }
+      // The list first: it chooses a commit of its own when it loads
+      await get().loadGitLog(true);
+      if (target.kind === 'compare') {
+        await loadCommitRange(target.from, target.to, true);
+        return;
+      }
+      await get().selectCommit(target.hash);
+      const file = get().commitDetail?.files.find((f) => f.path === target.path);
+      if (file && get().commitDetail?.hash === target.hash) {
+        await get().selectCommitFile(file);
+      }
     },
 
     openStashPanel: async () => {
@@ -1942,6 +2083,7 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         if (get().activeRepoRoot !== repoRoot || get().logQuery !== asked) {
           return;
         }
+        const listedBefore = get().logCommits;
         const merged = reset ? page.commits : [...prevCommits, ...page.commits];
         set({
           logCommits: merged,
@@ -1954,7 +2096,14 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
           return;
         }
         if (reset && merged.length > 0) {
-          const keep = currentSelected && merged.some((c) => c.hash === currentSelected);
+          // A commit opened from elsewhere, such as from Blame, can be older than all in the list
+          const isFromElsewhere =
+            keepPages &&
+            get().commitDetail?.hash === currentSelected &&
+            !listedBefore.some((c) => c.hash === currentSelected);
+          const keep =
+            currentSelected &&
+            (isFromElsewhere || merged.some((c) => c.hash === currentSelected));
           if (!keep || get().commitDetail?.hash !== currentSelected) {
             await get().selectCommit(keep ? currentSelected! : merged[0].hash);
             return;
@@ -2002,15 +2151,7 @@ export const useRepoStore = create<RepoStoreState>((set, get) => {
         end: range.end,
         rev,
       };
-      const open = async () => {
-        set((state) => ({
-          logQuery: { ...state.logQuery, lines, search: '', author: '', sinceDays: 0 },
-          // Starts with the newest commit of this history, even if another one of it was open
-          selectedCommitHash: null,
-          ...NO_COMMIT_DIFF,
-        }));
-        get().setActiveTab('log');
-      };
+      const open = async () => openLineHistory(lines);
       if (!askBeforeLeavingDraft('the history of these lines', open)) {
         void open();
       }

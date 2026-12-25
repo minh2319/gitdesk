@@ -2,7 +2,7 @@
   "name": "gitdesk",
   "displayName": "GitDesk — Git Client, Diff, 3-Way Merge & Undo",
   "description": "JetBrains-style Git workspace: commit window, editable side-by-side diff, 3-way merge, Git log graph, changelists, stash & Undo for Git",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "publisher": "gitdesk",
   "license": "MIT",
   "repository": {
@@ -45,9 +45,7 @@
     "rebase"
   ],
   "activationEvents": [
-    "onCommand:gitdesk.open",
-    "onCommand:gitdesk.openCurrentFile",
-    "onView:gitdesk.launcher"
+    "onStartupFinished"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -99,13 +97,200 @@
         "title": "Open Recovery (Undo Git Actions)",
         "category": "GitDesk",
         "icon": "$(history)"
+      },
+      {
+        "command": "gitdesk.fileHistory",
+        "title": "Show File History",
+        "category": "GitDesk",
+        "icon": "$(history)"
+      },
+      {
+        "command": "gitdesk.lineHistory",
+        "title": "Show History of Selected Lines",
+        "category": "GitDesk"
+      },
+      {
+        "command": "gitdesk.openOnWeb",
+        "title": "Open on GitHub / GitLab / Bitbucket",
+        "category": "GitDesk",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "gitdesk.copyWebLink",
+        "title": "Copy Link to Selected Lines",
+        "category": "GitDesk",
+        "icon": "$(link)"
+      },
+      {
+        "command": "gitdesk.toggleInlineBlame",
+        "title": "Toggle Inline Blame",
+        "category": "GitDesk"
+      },
+      {
+        "command": "gitdesk.applyPatchFromClipboard",
+        "title": "Apply Patch from Clipboard",
+        "category": "GitDesk"
+      },
+      {
+        "command": "gitdesk.applyPatchFromFile",
+        "title": "Apply Patch from File…",
+        "category": "GitDesk"
+      },
+      {
+        "command": "gitdesk.toggleFileBlame",
+        "title": "Toggle Blame of the Whole File",
+        "category": "GitDesk"
+      },
+      {
+        "command": "gitdesk.toggleCodeLens",
+        "title": "Toggle Authors Above Functions",
+        "category": "GitDesk"
+      },
+      {
+        "command": "gitdesk.olderVersion",
+        "title": "Show Previous Version of the File",
+        "category": "GitDesk",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "gitdesk.newerVersion",
+        "title": "Show Next Version of the File",
+        "category": "GitDesk",
+        "icon": "$(arrow-right)"
+      },
+      {
+        "command": "gitdesk.compareWithVersion",
+        "title": "Compare with Older Version…",
+        "category": "GitDesk"
       }
     ],
     "menus": {
       "editor/title": [
         {
           "command": "gitdesk.openCurrentFile",
+          "when": "resourceScheme == file",
           "group": "navigation@90"
+        },
+        {
+          "command": "gitdesk.olderVersion",
+          "when": "resourceScheme == gitdesk-version || isInDiffEditor && resourceScheme == file",
+          "group": "navigation@88"
+        },
+        {
+          "command": "gitdesk.newerVersion",
+          "when": "resourceScheme == gitdesk-version",
+          "group": "navigation@89"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "gitdesk.editor",
+          "when": "resourceScheme == file",
+          "group": "3_gitdesk@1"
+        }
+      ],
+      "explorer/context": [
+        {
+          "submenu": "gitdesk.explorer",
+          "when": "resourceScheme == file",
+          "group": "3_compare@90"
+        }
+      ],
+      "gitdesk.editor": [
+        {
+          "command": "gitdesk.openCurrentFile",
+          "group": "1_show@1"
+        },
+        {
+          "command": "gitdesk.olderVersion",
+          "group": "1_show@2"
+        },
+        {
+          "command": "gitdesk.compareWithVersion",
+          "group": "1_show@3"
+        },
+        {
+          "command": "gitdesk.fileHistory",
+          "group": "2_history@1"
+        },
+        {
+          "command": "gitdesk.lineHistory",
+          "group": "2_history@2"
+        },
+        {
+          "command": "gitdesk.openOnWeb",
+          "group": "3_web@1"
+        },
+        {
+          "command": "gitdesk.copyWebLink",
+          "group": "3_web@2"
+        },
+        {
+          "command": "gitdesk.toggleFileBlame",
+          "group": "4_view@1"
+        },
+        {
+          "command": "gitdesk.toggleInlineBlame",
+          "group": "4_view@2"
+        },
+        {
+          "command": "gitdesk.toggleCodeLens",
+          "group": "4_view@3"
+        }
+      ],
+      "gitdesk.explorer": [
+        {
+          "command": "gitdesk.openCurrentFile",
+          "when": "!explorerResourceIsFolder",
+          "group": "1_show@1"
+        },
+        {
+          "command": "gitdesk.compareWithVersion",
+          "when": "!explorerResourceIsFolder",
+          "group": "1_show@2"
+        },
+        {
+          "command": "gitdesk.fileHistory",
+          "group": "1_show@3"
+        },
+        {
+          "command": "gitdesk.openOnWeb",
+          "when": "!explorerResourceIsFolder",
+          "group": "2_web@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "gitdesk.lineHistory",
+          "when": "editorIsOpen"
+        },
+        {
+          "command": "gitdesk.copyWebLink",
+          "when": "editorIsOpen"
+        },
+        {
+          "command": "gitdesk.openOnWeb",
+          "when": "editorIsOpen"
+        },
+        {
+          "command": "gitdesk.fileHistory",
+          "when": "editorIsOpen"
+        },
+        {
+          "command": "gitdesk.toggleFileBlame",
+          "when": "editorIsOpen"
+        },
+        {
+          "command": "gitdesk.olderVersion",
+          "when": "editorIsOpen"
+        },
+        {
+          "command": "gitdesk.compareWithVersion",
+          "when": "editorIsOpen"
+        },
+        {
+          "command": "gitdesk.newerVersion",
+          "when": "resourceScheme == gitdesk-version"
         }
       ]
     },
@@ -117,9 +302,29 @@
           "default": true,
           "scope": "application",
           "markdownDescription": "When you press **Suggest** in the commit panel, send an excerpt of the changes to the AI model of your editor. When off, or when the editor offers no model, the message is worked out on your computer."
+        },
+        "gitdesk.inlineBlame": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show who last changed the line the cursor is on, when, and in which commit. Unless you set this yourself, it stays off while GitLens or `#git.blame.editorDecoration.enabled#` already shows it."
+        },
+        "gitdesk.codeLens": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show above each function and class who changed it last and how many people wrote it."
         }
       }
-    }
+    },
+    "submenus": [
+      {
+        "id": "gitdesk.editor",
+        "label": "GitDesk"
+      },
+      {
+        "id": "gitdesk.explorer",
+        "label": "GitDesk"
+      }
+    ]
   },
   "scripts": {
     "build:ext": "node esbuild.config.mjs",

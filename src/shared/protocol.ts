@@ -18,6 +18,8 @@ export interface BranchInfo {
 
 export interface BranchListItem {
   name: string;
+  /** The commit it is on */
+  hash?: string;
   current: boolean;
   remote: boolean;
   upstream?: string;
@@ -106,9 +108,68 @@ export interface WebSite {
 
 export type WebLinkTarget =
   | { kind: 'commit'; hash: string }
-  | { kind: 'file'; hash: string; path: string }
+  /** Lines are 1-based and inclusive */
+  | { kind: 'file'; hash: string; path: string; lines?: { start: number; end: number } }
   /** `newRequest` is the page that opens a pull request (GitLab: merge request) from the branch */
-  | { kind: 'branch' | 'newRequest'; name: string; isRemote: boolean };
+  | { kind: 'branch' | 'newRequest'; name: string; isRemote: boolean }
+  /** An issue or pull request, by the number people write in commit messages */
+  | { kind: 'issue'; number: number };
+
+/** A folder with a branch of its own checked out, of the same repository */
+export interface WorktreeInfo {
+  path: string;
+  name: string;
+  hash: string;
+  /** Missing when it is on a commit instead of a branch */
+  branch?: string;
+  /** The folder the repository was cloned to */
+  isMain: boolean;
+  isCurrent: boolean;
+  isLocked: boolean;
+  /** Its folder was deleted without telling Git */
+  isMissing: boolean;
+  isBare: boolean;
+}
+
+export interface RemoteInfo {
+  name: string;
+  /** Without the password, if there was one in it */
+  url: string;
+}
+
+/** A local branch that is probably done with */
+export interface StaleBranch {
+  name: string;
+  /** All of its commits are in the current branch too */
+  isMerged: boolean;
+  /** Its branch on the remote was deleted */
+  isGone: boolean;
+  lastCommitDate: string;
+  lastCommitSubject: string;
+}
+
+export interface Contributor {
+  name: string;
+  email: string;
+  commits: number;
+  lastCommitIso: string;
+  /** Commits in each of the last twelve months, oldest first */
+  activity: number[];
+}
+
+/** What the Git Log shows when it is opened from somewhere else */
+export type LogTarget =
+  | { kind: 'commit'; hash: string; path?: string }
+  | { kind: 'lines'; lines: LineRange }
+  /** What `to` changed since it parted from `from` */
+  | { kind: 'compare'; from: string; to: string };
+
+/** What a patch is made of */
+export type PatchSource =
+  | { kind: 'commit'; hash: string }
+  | { kind: 'range'; from: string; to: string }
+  /** Everything that is not committed in these files */
+  | { kind: 'files'; paths: string[] };
 
 export interface TagListItem {
   name: string;
@@ -521,7 +582,21 @@ export type WebviewRequest =
   | { type: 'rebaseBranch'; repoRoot: string; onto: string }
   | { type: 'renameBranch'; repoRoot: string; name: string; newName: string }
   | { type: 'deleteBranch'; repoRoot: string; name: string; force: boolean }
+  /** `name` as listed here, such as origin/feature. Gives the commit it was on. */
+  | { type: 'deleteRemoteBranch'; repoRoot: string; name: string }
   | { type: 'createBranch'; repoRoot: string; name: string; checkout: boolean }
+  | { type: 'setUpstream'; repoRoot: string; branch: string; upstream: string | null }
+  | { type: 'listStaleBranches'; repoRoot: string }
+  | { type: 'listRemotes'; repoRoot: string }
+  | { type: 'addRemote'; repoRoot: string; name: string; url: string }
+  | { type: 'removeRemote'; repoRoot: string; name: string }
+  | { type: 'listWorktrees'; repoRoot: string }
+  /** Gives the folder it made. With `isNew`, the branch is made too, from `start` or the current commit. */
+  | { type: 'addWorktree'; repoRoot: string; path: string; branch: string; isNew: boolean; start?: string }
+  | { type: 'removeWorktree'; repoRoot: string; path: string; force: boolean }
+  /** Opens it in a new window */
+  | { type: 'openWorktree'; repoRoot: string; path: string }
+  | { type: 'listContributors'; repoRoot: string }
   /** With a message, an annotated tag */
   | { type: 'createTag'; repoRoot: string; name: string; hash: string; message?: string }
   | { type: 'deleteTag'; repoRoot: string; name: string }
@@ -531,7 +606,8 @@ export type WebviewRequest =
   | { type: 'openWebLink'; repoRoot: string; target: WebLinkTarget }
   | { type: 'listTags'; repoRoot: string }
   | { type: 'pushTag'; repoRoot: string; name: string; remote: string }
-  | { type: 'fetch'; repoRoot: string }
+  /** Without a remote, the one the current branch follows */
+  | { type: 'fetch'; repoRoot: string; remote?: string }
   | { type: 'pull'; repoRoot: string; strategy?: PullStrategy }
   | { type: 'getPushPlan'; repoRoot: string; remote?: string }
   | { type: 'push'; repoRoot: string; target?: PushTarget }
@@ -578,7 +654,11 @@ export type WebviewRequest =
   | { type: 'restoreSnapshot'; repoRoot: string; id: string; paths?: string[] }
   | { type: 'getGitLog'; repoRoot: string; query: GitLogQuery }
   | { type: 'getCommitDetail'; repoRoot: string; hash: string }
-  | { type: 'getCommitRange'; repoRoot: string; from: string; to: string }
+  /** With `sinceFork`, compares with the commit where `to` parted from `from` */
+  | { type: 'getCommitRange'; repoRoot: string; from: string; to: string; sinceFork?: boolean }
+  | { type: 'createPatch'; repoRoot: string; source: PatchSource }
+  | { type: 'savePatch'; repoRoot: string; source: PatchSource; fileName: string }
+  | { type: 'applyPatch'; repoRoot: string; patch: string }
   | {
       type: 'loadCommitFileDiff';
       repoRoot: string;
@@ -623,6 +703,7 @@ export type WebviewRequest =
   | { type: 'applyStash'; repoRoot: string; stashRef: string; expectedHash?: string }
   | { type: 'popStash'; repoRoot: string; stashRef: string; expectedHash?: string }
   | { type: 'dropStash'; repoRoot: string; stashRef: string; expectedHash?: string }
+  | { type: 'renameStash'; repoRoot: string; stashRef: string; message: string; expectedHash?: string }
   | { type: 'getRebasePlan'; repoRoot: string; ontoHash: string }
   | {
       type: 'runInteractiveRebase';
@@ -641,7 +722,7 @@ export type WebviewRequest =
   | { type: 'resetToCommit'; repoRoot: string; hash: string; mode: ResetMode }
   | { type: 'checkoutCommit'; repoRoot: string; hash: string }
   | { type: 'createBranchAtCommit'; repoRoot: string; name: string; hash: string }
-  | { type: 'openGitLogPanel'; repoRoot: string; pathFilter?: string }
+  | { type: 'openGitLogPanel'; repoRoot: string; pathFilter?: string; target?: LogTarget }
   | { type: 'openStashPanel'; repoRoot: string }
   | { type: 'openRecoveryPanel'; repoRoot: string }
   /** With `newWindow`, the tab is moved into a window of its own where the editor allows it */
@@ -659,7 +740,9 @@ export type WebviewRequest =
   | { type: 'openFileDiff'; repoRoot: string; path: string; preserveFocus?: boolean }
   | { type: 'revealInOS'; repoRoot: string; path: string }
   | { type: 'revealSidebar' }
-  | { type: 'openFolder' };
+  | { type: 'openFolder' }
+  /** Makes a repository of the open folder. Gives false when the user picked none. */
+  | { type: 'initRepository' };
 
 export interface RpcRequestEnvelope {
   id: string;
@@ -680,10 +763,18 @@ export type RpcResponseEnvelope =
 
 export type HostEventEnvelope =
   | { event: 'focusFile'; path: string; repoRoot: string }
-  | { event: 'openTab'; tab: 'diff' | 'log' | 'stash' | 'recovery'; repoRoot?: string; pathFilter?: string }
+  | {
+      event: 'openTab';
+      tab: 'diff' | 'log' | 'stash' | 'recovery';
+      repoRoot?: string;
+      pathFilter?: string;
+      target?: LogTarget;
+    }
   | { event: 'openCommitDiff'; target: CommitDiffTarget }
   /** The Git Log selected another file, for a separate diff tab that follows it */
   | { event: 'followCommitDiff'; target: CommitDiffTarget }
+  /** Folders were added to or removed from the workspace, or a repository was made in one */
+  | { event: 'reposChanged' }
   /** With `filesOnly`, commits, branches and stashes are known to be unchanged */
   | { event: 'refreshRequested'; filesOnly?: boolean };
 
@@ -721,6 +812,14 @@ const MUTATING_REQUEST_TYPES = new Set<WebviewRequest['type']>([
   'rebaseBranch',
   'renameBranch',
   'deleteBranch',
+  'deleteRemoteBranch',
+  'setUpstream',
+  'addRemote',
+  'removeRemote',
+  'addWorktree',
+  'removeWorktree',
+  'renameStash',
+  'applyPatch',
   'createTag',
   'deleteTag',
   'pushTag',
@@ -756,6 +855,9 @@ const READ_TIMEOUT_MS = 30_000;
 // Commit hooks, large pushes and long rebases are slow, and git keeps going even if we stop waiting
 const MUTATION_TIMEOUT_MS = 15 * 60_000;
 
+/** These wait for an answer to a dialog of the editor */
+const ASKS_USER = new Set<WebviewRequest['type']>(['savePatch', 'initRepository', 'openFolder']);
+
 export function requestTimeoutMs(type: WebviewRequest['type']): number {
-  return isMutatingGitRequest(type) ? MUTATION_TIMEOUT_MS : READ_TIMEOUT_MS;
+  return isMutatingGitRequest(type) || ASKS_USER.has(type) ? MUTATION_TIMEOUT_MS : READ_TIMEOUT_MS;
 }

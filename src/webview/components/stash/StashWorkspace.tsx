@@ -8,6 +8,7 @@ import {
   GitBranch,
   Loader2,
   PackagePlus,
+  Pencil,
   Play,
   RefreshCw,
   Trash2,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
 import type { DisplayStatus, GitStashEntry } from '../../../shared/protocol';
+import { useActionStore } from '../../store/actionStore';
 import { useRepoStore } from '../../store/repoStore';
 import { BinaryDiff } from '../diff/BinaryDiff';
 import { SideBySideDiff } from '../diff/SideBySideDiff';
@@ -205,6 +207,19 @@ export function StashWorkspace() {
                     >
                       <Play size={11} />
                       <span>Pop</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="dl-icon-btn"
+                      style={{ height: 22, padding: '0 6px', fontSize: 11 }}
+                      disabled={stashBusy}
+                      title="Rename this stash"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        useActionStore.getState().openDialog({ kind: 'renameStash', stash: entry });
+                      }}
+                    >
+                      <Pencil size={11} />
                     </button>
                     <button
                       type="button"

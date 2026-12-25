@@ -18,6 +18,9 @@ describe('dispatchRpcRequest', () => {
       openExternal: vi.fn(),
       revealSidebar: vi.fn().mockResolvedValue(undefined),
       openFolder: vi.fn().mockRejectedValue(new Error('Dialog cancelled')),
+      initRepository: vi.fn(),
+      openInNewWindow: vi.fn(),
+      saveTextFile: vi.fn(),
     };
 
     const res1 = await dispatchRpcRequest({ id: '1', request: { type: 'listRepos' } }, adapters);

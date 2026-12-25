@@ -1,6 +1,12 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import * as vscode from 'vscode';
+import type { LogTarget } from '../shared/protocol';
+import { registerEditorCommands } from './editor/editorCommands';
+import { locateFile } from './editor/fileLocation';
+import { AuthorsLens } from './editor/authorsLens';
+import { BlameCache } from './editor/blameCache';
+import { FileBlame } from './editor/fileBlame';
+import { registerFileVersions } from './editor/fileVersions';
+import { InlineBlame } from './editor/inlineBlame';
 import { findRepoRoot, useGitPath } from './git/gitRunner';
 import { getRepoStatus } from './git/gitStatus';
 import { watchGitRepo, type RepoGitWatcher } from './git/repoWatcher';
@@ -31,6 +37,7 @@ export function activate(context: vscode.ExtensionContext): void {
   statusBarItem.tooltip = 'Open GitDesk Git Diff';
   statusBarItem.text = '$(git-compare) GitDesk';
   statusBarItem.show();
+  let shownStatus = 0;
 
   const ensureWatchingRepo = (repoRoot: string) => {
     if (repoWatchers.has(repoRoot)) {
@@ -41,29 +48,44 @@ export function activate(context: vscode.ExtensionContext): void {
   };
 
   const updateStatusBar = async () => {
+    const turn = ++shownStatus;
+    const show = (count: number, conflicts: number) => {
+      if (turn !== shownStatus) {
+        return; // A later one, which knows more, was faster
+      }
+      statusBarItem.text =
+        conflicts > 0
+          ? `$(warning) GitDesk: ${conflicts} conflict${conflicts === 1 ? '' : 's'}`
+          : count > 0
+            ? `$(git-compare) GitDesk: ${count}`
+            : '$(git-compare) GitDesk';
+      statusBarItem.backgroundColor =
+        conflicts > 0 ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
+      sidebarView.setChangeCount(count);
+    };
     if (cachedPrimaryRepoRoot === undefined) {
-      const firstFolder = vscode.workspace.workspaceFolders?.[0];
-      // Without git the panel explains the problem; the status bar just stays plain
-      cachedPrimaryRepoRoot = firstFolder
-        ? await findRepoRoot(firstFolder.uri.fsPath).catch(() => null)
-        : null;
-      if (cachedPrimaryRepoRoot) {
-        ensureWatchingRepo(cachedPrimaryRepoRoot);
+      let found: string | null = null;
+      for (const folder of vscode.workspace.workspaceFolders ?? []) {
+        // Without git the panel explains the problem; the status bar just stays plain
+        found ??= await findRepoRoot(folder.uri.fsPath).catch(() => null);
+      }
+      // Looked for again next time when there is none: someone may run "git init"
+      cachedPrimaryRepoRoot = found ?? undefined;
+      if (found) {
+        ensureWatchingRepo(found);
       }
     }
 
     if (!cachedPrimaryRepoRoot) {
-      statusBarItem.text = '$(git-compare) GitDesk';
+      show(0, 0);
       return;
     }
 
     try {
       const status = await getRepoStatus(cachedPrimaryRepoRoot);
-      const count = status.files.length;
-      statusBarItem.text =
-        count > 0 ? `$(git-compare) GitDesk: ${count}` : '$(git-compare) GitDesk';
+      show(status.files.length, status.files.filter((f) => f.stageState === 'conflicted').length);
     } catch {
-      statusBarItem.text = '$(git-compare) GitDesk';
+      show(0, 0);
     }
   };
 
@@ -71,7 +93,14 @@ export function activate(context: vscode.ExtensionContext): void {
     void updateStatusBar();
     sidebarView.notifyRefresh(scope);
     GitDeskPanel.notifyAllRefresh(scope);
+    if (scope === 'all') {
+      blameCache.clear();
+    }
   });
+  const blameCache = new BlameCache();
+  const inlineBlame = new InlineBlame(blameCache);
+  const fileBlame = new FileBlame(blameCache);
+  const authorsLens = new AuthorsLens(blameCache);
 
   const revealSidebar = async () => {
     await vscode.commands.executeCommand('workbench.view.extension.gitdesk');
@@ -90,9 +119,9 @@ export function activate(context: vscode.ExtensionContext): void {
     );
   };
 
-  const openGitLogPanel = (repoRoot?: string, pathFilter?: string) => {
+  const openGitLogPanel = (repoRoot?: string, pathFilter?: string, target?: LogTarget) => {
     openDiffPanel();
-    GitDeskPanel.currentPanel?.openTab('log', repoRoot, pathFilter);
+    GitDeskPanel.currentPanel?.openTab('log', repoRoot, pathFilter, target);
   };
 
   const openStashPanel = (repoRoot?: string) => {
@@ -111,8 +140,8 @@ export function activate(context: vscode.ExtensionContext): void {
     onOpenFileDiff: async (repoRoot, relPath, preserveFocus) => {
       openDiffPanel({ repoRoot, path: relPath }, preserveFocus);
     },
-    onOpenGitLogPanel: async (repoRoot, pathFilter) => {
-      openGitLogPanel(repoRoot, pathFilter);
+    onOpenGitLogPanel: async (repoRoot, pathFilter, target) => {
+      openGitLogPanel(repoRoot, pathFilter, target);
     },
     onOpenStashPanel: async (repoRoot) => {
       openStashPanel(repoRoot);
@@ -140,26 +169,25 @@ export function activate(context: vscode.ExtensionContext): void {
     openRecoveryPanel(cachedPrimaryRepoRoot ?? undefined);
   });
 
-  const openCurrentCmd = vscode.commands.registerCommand('gitdesk.openCurrentFile', async () => {
-    const activeUri = vscode.window.activeTextEditor?.document.uri;
-    if (!activeUri || activeUri.scheme !== 'file') {
+  const openCurrentCmd = vscode.commands.registerCommand('gitdesk.openCurrentFile', async (uri?: vscode.Uri) => {
+    const target = uri ?? vscode.window.activeTextEditor?.document.uri;
+    const file = target && (await locateFile(target));
+    if (!file) {
       openDiffPanel();
       return;
     }
-    let resolvedFsPath = activeUri.fsPath;
-    try {
-      resolvedFsPath = await fs.realpath(activeUri.fsPath);
-    } catch {
-      // Fallback to lexical fsPath if realpath fails
-    }
-    const repoRoot = await findRepoRoot(path.dirname(resolvedFsPath)).catch(() => null);
-    if (!repoRoot) {
-      openDiffPanel();
-      return;
-    }
-    ensureWatchingRepo(repoRoot);
-    const relPath = path.relative(repoRoot, resolvedFsPath).split(path.sep).join('/');
-    openDiffPanel({ repoRoot, path: relPath });
+    ensureWatchingRepo(file.repoRoot);
+    openDiffPanel(file);
+  });
+
+  const editorCommands = registerEditorCommands({
+    openLog: (repoRoot, pathFilter, target) => {
+      ensureWatchingRepo(repoRoot);
+      openGitLogPanel(repoRoot, pathFilter, target);
+    },
+    mainRepo: () => cachedPrimaryRepoRoot ?? undefined,
+    onGitMutated: () => refresher.request('all', true),
+    fileBlame,
   });
 
   const viewReg = vscode.window.registerWebviewViewProvider(
@@ -201,6 +229,8 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const folderSub = vscode.workspace.onDidChangeWorkspaceFolders(() => {
     cachedPrimaryRepoRoot = undefined;
+    sidebarView.notifyReposChanged();
+    GitDeskPanel.notifyReposChanged();
     refresher.request('all', true);
   });
 
@@ -258,6 +288,12 @@ export function activate(context: vscode.ExtensionContext): void {
     openStashCmd,
     openRecoveryCmd,
     openCurrentCmd,
+    ...editorCommands,
+    inlineBlame,
+    fileBlame,
+    authorsLens,
+    blameCache,
+    registerFileVersions(),
     viewReg,
     statusBarItem,
     treeWatcher,

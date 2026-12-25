@@ -12,7 +12,15 @@ import type {
   RebaseRunResult,
   WhitespaceMode,
 } from '../../shared/protocol';
-import { GitError, LITERAL_PATHS, resolveSafeRepoEntryPath, resolveSafeRepoPath, runGit } from './gitRunner';
+import {
+  chunkPaths,
+  GitError,
+  LITERAL_PATHS,
+  resolveSafeRepoEntryPath,
+  resolveSafeRepoPath,
+  runGit,
+  runGitOnPaths,
+} from './gitRunner';
 import { pushRemote } from './gitBranch';
 import { runRebaseStep } from './gitRebase';
 import { createStash, popStash } from './gitStash';
@@ -24,7 +32,7 @@ export async function stageFiles(repoRoot: string, paths: string[]): Promise<voi
   }
   const stageable = await withoutStagedDeletions(repoRoot, paths);
   if (stageable.length > 0) {
-    await runGit(repoRoot, [LITERAL_PATHS, 'add', '--', ...stageable]);
+    await runGitOnPaths(repoRoot, ['add'], stageable);
   }
 }
 
@@ -43,8 +51,11 @@ async function withoutStagedDeletions(repoRoot: string, paths: string[]): Promis
   if (missing.length === 0) {
     return paths;
   }
-  const res = await runGit(repoRoot, [LITERAL_PATHS, 'ls-files', '-z', '--', ...missing]);
-  const indexed = new Set(String(res.stdout).split('\0'));
+  const indexed = new Set<string>();
+  for (const chunk of chunkPaths(missing)) {
+    const res = await runGit(repoRoot, [LITERAL_PATHS, 'ls-files', '-z', '--', ...chunk]);
+    String(res.stdout).split('\0').forEach((p) => indexed.add(p));
+  }
   const alreadyStaged = new Set(missing.filter((p) => !indexed.has(p)));
   return paths.filter((p) => !alreadyStaged.has(p));
 }
@@ -61,9 +72,9 @@ export async function unstageFiles(repoRoot: string, paths: string[]): Promise<v
     return;
   }
   if (await hasHeadCommit(repoRoot)) {
-    await runGit(repoRoot, [LITERAL_PATHS, 'restore', '--staged', '--', ...paths]);
+    await runGitOnPaths(repoRoot, ['restore', '--staged'], paths);
   } else {
-    await runGit(repoRoot, [LITERAL_PATHS, 'rm', '--cached', '-f', '--', ...paths]);
+    await runGitOnPaths(repoRoot, ['rm', '--cached', '-f'], paths);
   }
 }
 
@@ -513,8 +524,8 @@ export async function createBranch(
   await runGit(repoRoot, checkout ? ['checkout', '-b', trimmed] : ['branch', trimmed]);
 }
 
-export async function fetchRemote(repoRoot: string): Promise<void> {
-  await runGit(repoRoot, ['fetch', '--prune']);
+export async function fetchRemote(repoRoot: string, remote?: string): Promise<void> {
+  await runGit(repoRoot, ['fetch', '--prune', ...(remote ? ['--', remote] : [])]);
 }
 
 export async function commitAndPush(

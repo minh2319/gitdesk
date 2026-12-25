@@ -36,6 +36,25 @@ export interface RunGitResult {
  */
 export const LITERAL_PATHS = '--literal-pathspecs';
 
+/** Windows refuses a command line of more than 32,767 characters */
+const MAX_PATH_CHARS = 16_000;
+
+/** The paths in groups that each fit on a command line, for commands that cannot read them from stdin */
+export function chunkPaths(paths: string[], maxChars = MAX_PATH_CHARS): string[][] {
+  const chunks: string[][] = [];
+  let length = Infinity;
+  for (const p of paths) {
+    if (length + p.length > maxChars) {
+      chunks.push([]);
+      length = 0;
+    }
+    chunks[chunks.length - 1].push(p);
+    // Room for the space and the quotes around it
+    length += p.length + 3;
+  }
+  return chunks;
+}
+
 /** A full or shortened commit hash: up to 40 digits, or 64 in a repository that uses SHA-256 */
 export const HEX_HASH_RE = /^[0-9a-f]{4,64}$/i;
 
@@ -69,7 +88,8 @@ export async function runGit(
   return new Promise((resolve, reject) => {
     const child = execFile(
       git,
-      args,
+      // Someone who checks signatures by default would get them in between the fields we read
+      ['-c', 'log.showSignature=false', ...args],
       {
         cwd: repoRoot,
         encoding: encoding === 'buffer' ? 'buffer' : 'utf8',
@@ -127,6 +147,18 @@ export async function runGit(
       child.stdin?.end(stdin);
     }
   });
+}
+
+/**
+ * Runs a command on files. A long list of them goes through stdin, which needs Git 2.26; a short one
+ * does not, so that older versions keep working.
+ */
+export function runGitOnPaths(repoRoot: string, args: string[], paths: string[]): Promise<RunGitResult> {
+  return chunkPaths(paths).length <= 1
+    ? runGit(repoRoot, [LITERAL_PATHS, ...args, '--', ...paths])
+    : runGit(repoRoot, [LITERAL_PATHS, ...args, '--pathspec-from-file=-', '--pathspec-file-nul'], {
+        stdin: `${paths.join('\0')}\0`,
+      });
 }
 
 export async function findRepoRoot(cwd: string): Promise<string | null> {

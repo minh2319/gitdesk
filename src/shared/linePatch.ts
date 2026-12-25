@@ -14,10 +14,16 @@ function copySelectedLines(
   isSelected: { from: (line: number) => boolean; to: (line: number) => boolean },
 ): string | null {
   const out: string[] = [];
+  // Not with push(...lines): a long file has more lines than a call may have arguments
+  const keep = (start: number, end: number) => {
+    for (let i = start; i < end; i++) {
+      out.push(from[i]);
+    }
+  };
   let next = 0;
   let copied = false;
   for (const h of hunks) {
-    out.push(...from.slice(next, h.leftStart));
+    keep(next, h.leftStart);
     const fromCount = h.leftEnd - h.leftStart;
     const toCount = h.rightEnd - h.rightStart;
     for (let i = 0; i < Math.max(fromCount, toCount); i++) {
@@ -34,7 +40,7 @@ function copySelectedLines(
     }
     next = h.leftEnd;
   }
-  out.push(...from.slice(next));
+  keep(next, from.length);
   return copied ? joinRawLines(out) : null;
 }
 
@@ -156,7 +162,8 @@ export function committedRange(
       lines.push(h.leftStart, h.leftEnd - 1);
     }
   }
-  return lines.length > 0 ? { start: Math.min(...lines), end: Math.max(...lines) + 1 } : null;
+  lines.sort((a, b) => a - b);
+  return lines.length > 0 ? { start: lines[0], end: lines[lines.length - 1] + 1 } : null;
 }
 
 /**

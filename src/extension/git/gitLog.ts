@@ -31,7 +31,8 @@ export function parseDecorateFullRefs(raw: string): GitRefBadge[] {
     return [];
   }
   const refs: GitRefBadge[] = [];
-  for (const part of trimmed.split(',')) {
+  // A name can hold a comma, but never a space
+  for (const part of trimmed.split(', ')) {
     const token = part.trim();
     if (!token) {
       continue;
@@ -413,9 +414,15 @@ export async function getCommitRange(
   repoRoot: string,
   rawFrom: string,
   rawTo: string,
+  sinceFork = false,
 ): Promise<CommitDetail> {
-  const from = assertSafeHash(rawFrom);
   const to = assertSafeHash(rawTo);
+  let from = assertSafeHash(rawFrom);
+  if (sinceFork) {
+    const base = await runGit(repoRoot, ['merge-base', from, to], { allowExitCodes: [0, 1] });
+    // Without a common commit all there is to compare is the two themselves
+    from = String(base.stdout).trim() || from;
+  }
   const [detail, fromHash, nameStatusRes, numstatRes] = await Promise.all([
     getCommitDetail(repoRoot, to),
     runGit(repoRoot, ['rev-parse', '--verify', `${from}^{commit}`]),

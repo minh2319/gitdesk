@@ -21,7 +21,8 @@ function formatDateShort(epochSec: number): string {
   return `${y}-${m}-${day}`;
 }
 
-export function parseLinePorcelainBlame(raw: string): BlameLineInfo[] {
+/** Reads `git blame --porcelain`, which describes a commit only the first time it comes up */
+export function parsePorcelainBlame(raw: string): BlameLineInfo[] {
   if (!raw) {
     return [];
   }
@@ -84,8 +85,8 @@ export function parseLinePorcelainBlame(raw: string): BlameLineInfo[] {
 
   // Compute heat buckets (0..4) across committed timestamps
   const committedTimes = entries.filter((e) => !e.uncommitted && e.authorTime > 0).map((e) => e.authorTime);
-  const minTime = committedTimes.length > 0 ? Math.min(...committedTimes) : 0;
-  const maxTime = committedTimes.length > 0 ? Math.max(...committedTimes) : 0;
+  const minTime = committedTimes.reduce((a, b) => Math.min(a, b), committedTimes[0] ?? 0);
+  const maxTime = committedTimes.reduce((a, b) => Math.max(a, b), 0);
   const span = Math.max(1, maxTime - minTime);
 
   return entries
@@ -110,19 +111,37 @@ export function parseLinePorcelainBlame(raw: string): BlameLineInfo[] {
     });
 }
 
-/** With a revision, blames the file as it is there instead of the one on disk */
+export interface BlameOptions {
+  /** Blames the file as it is in this commit instead of the one on disk */
+  rev?: string;
+  /** Blames this text, such as that of an editor with unsaved changes */
+  contents?: string;
+  /** Only these lines, 1-based and inclusive */
+  range?: { start: number; end: number };
+}
+
 export async function getFileBlame(
   repoRoot: string,
   relPath: string,
-  rev?: string,
+  { rev, contents, range }: BlameOptions = {},
 ): Promise<BlameLineInfo[]> {
   await resolveSafeRepoPath(repoRoot, relPath);
-  const args = ['blame', '--line-porcelain', ...(rev ? [rev] : []), '--', relPath];
+  const args = [
+    'blame',
+    '--porcelain',
+    ...(range ? [`-L${range.start},${range.end}`] : []),
+    ...(contents !== undefined ? ['--contents', '-'] : []),
+    ...(rev ? [rev] : []),
+    '--',
+    relPath,
+  ];
   const res = await runGit(repoRoot, args, {
+    stdin: contents,
     allowExitCodes: [0, 128],
+    maxBuffer: 200 * 1024 * 1024,
   });
   if (res.exitCode !== 0) {
     return [];
   }
-  return parseLinePorcelainBlame(String(res.stdout ?? ''));
+  return parsePorcelainBlame(String(res.stdout ?? ''));
 }

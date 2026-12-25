@@ -12,6 +12,20 @@ export function joinRawLines(lines: string[]): string {
     .join('');
 }
 
+/** Puts other lines in place of some ranges, which are in order and apart from each other */
+function replaceRanges(
+  lines: string[],
+  ranges: Array<{ start: number; end: number; lines: string[] }>,
+): string[] {
+  const parts: string[][] = [];
+  let next = 0;
+  for (const range of ranges) {
+    parts.push(lines.slice(next, range.start), range.lines);
+    next = range.end;
+  }
+  return parts.concat([lines.slice(next)]).flat();
+}
+
 export function rangesOverlap(
   aStart: number,
   aEnd: number,
@@ -112,13 +126,16 @@ export function computeNextIndexForHunk(
     const matching = iw.hunks.filter((u) =>
       rangesOverlap(target.rightStart, target.rightEnd, u.rightStart, u.rightEnd),
     );
-    const nextLines = [...indexLines];
-    for (let i = matching.length - 1; i >= 0; i--) {
-      const u = matching[i];
-      const replacement = workingLines.slice(u.rightStart, u.rightEnd);
-      nextLines.splice(u.leftStart, u.leftEnd - u.leftStart, ...replacement);
-    }
-    return joinRawLines(nextLines);
+    return joinRawLines(
+      replaceRanges(
+        indexLines,
+        matching.map((u) => ({
+          start: u.leftStart,
+          end: u.leftEnd,
+          lines: workingLines.slice(u.rightStart, u.rightEnd),
+        })),
+      ),
+    );
   }
 
   const hi = computeDiff(headText, indexText, {
@@ -129,11 +146,14 @@ export function computeNextIndexForHunk(
   const matching = hi.hunks.filter((s) =>
     rangesOverlap(target.leftStart, target.leftEnd, s.leftStart, s.leftEnd),
   );
-  const nextLines = [...indexLines];
-  for (let i = matching.length - 1; i >= 0; i--) {
-    const s = matching[i];
-    const replacement = headLines.slice(s.leftStart, s.leftEnd);
-    nextLines.splice(s.rightStart, s.rightEnd - s.rightStart, ...replacement);
-  }
-  return joinRawLines(nextLines);
+  return joinRawLines(
+    replaceRanges(
+      indexLines,
+      matching.map((s) => ({
+        start: s.rightStart,
+        end: s.rightEnd,
+        lines: headLines.slice(s.leftStart, s.leftEnd),
+      })),
+    ),
+  );
 }

@@ -7,7 +7,7 @@ import type {
   WhitespaceMode,
 } from '../../shared/protocol';
 import { binaryDiff } from './gitBinary';
-import { GitError, LITERAL_PATHS, resolveSafeRepoPath, runGit } from './gitRunner';
+import { chunkPaths, GitError, resolveSafeRepoPath, runGit, runGitOnPaths } from './gitRunner';
 import { parseNameStatusZ, parseNumstatZ } from './gitLog';
 import { hasUnsupportedEncoding, isBinaryBuffer } from './gitStatus';
 
@@ -74,8 +74,15 @@ export async function createStash(
   includeUntracked: boolean,
   paths?: string[],
 ): Promise<void> {
-  // Without paths, literal mode would make git leave the untracked files behind
-  const args = [...(paths?.length ? [LITERAL_PATHS] : []), 'stash', 'push'];
+  // Git passes the names on to commands of its own. When Windows refuses one of those, the stash is
+  // already stored but the files are still changed, so it must not get that far.
+  if (process.platform === 'win32' && paths && chunkPaths(paths, 28_000).length > 1) {
+    throw new GitError(
+      'TOO_MANY_FILES',
+      'Windows cannot stash this many selected files at once. Nothing was changed. Select fewer files, or stash all changes.',
+    );
+  }
+  const args = ['stash', 'push'];
   if (includeUntracked) {
     args.push('--include-untracked');
   }
@@ -83,10 +90,8 @@ export async function createStash(
   if (trimmed) {
     args.push('-m', trimmed);
   }
-  if (paths?.length) {
-    args.push('--', ...paths);
-  }
-  const res = await runGit(repoRoot, args);
+  // Without paths, literal mode would make git leave the untracked files behind
+  const res = await (paths?.length ? runGitOnPaths(repoRoot, args, paths) : runGit(repoRoot, args));
   const out = `${String(res.stdout)} ${String(res.stderr)}`;
   if (/No local changes to save/i.test(out)) {
     throw new GitError('NO_CHANGES', 'No local changes to stash.');
@@ -254,4 +259,31 @@ export async function dropStash(
   expectedHash?: string,
 ): Promise<void> {
   await runGit(repoRoot, ['stash', 'drop', await resolveStash(repoRoot, rawStashRef, expectedHash)]);
+}
+
+/** Gives a stash another message. Git can only store it anew, so it becomes the newest one. */
+export async function renameStash(
+  repoRoot: string,
+  rawStashRef: string,
+  message: string,
+  expectedHash?: string,
+): Promise<void> {
+  const stashRef = await resolveStash(repoRoot, rawStashRef, expectedHash);
+  // One line: the list shows no more, and Git keeps it in a file with a line for each stash
+  const text = message.replace(/\s+/g, ' ').trim();
+  if (!text) {
+    throw new GitError('EMPTY_MESSAGE', 'Enter a message for the stash.');
+  }
+  const res = await runGit(repoRoot, ['log', '--walk-reflogs', '--max-count=1', '--format=%H%x00%gs', stashRef, '--']);
+  const [hash, before = ''] = String(res.stdout).trim().split('\0');
+  const { branch } = extractBranchFromStashMessage(before);
+  await runGit(repoRoot, ['stash', 'drop', stashRef]);
+  const store = (message: string) => runGit(repoRoot, ['stash', 'store', '-m', message, hash]);
+  try {
+    await store(branch ? `On ${branch}: ${text}` : text);
+  } catch (err) {
+    // Better under its old name than not at all
+    await store(before);
+    throw err;
+  }
 }

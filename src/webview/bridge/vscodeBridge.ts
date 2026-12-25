@@ -154,7 +154,6 @@ export interface GitBridge {
   resetToCommit(repoRoot: string, hash: string, mode: ResetMode): Promise<void>;
   checkoutCommit(repoRoot: string, hash: string): Promise<void>;
   createBranchAtCommit(repoRoot: string, name: string, hash: string): Promise<void>;
-  openGitLogPanel(repoRoot: string, pathFilter?: string): Promise<void>;
   openStashPanel(repoRoot: string): Promise<void>;
   openCommitDiffTab(target: CommitDiffTarget, newWindow?: boolean): Promise<{ newWindow: boolean }>;
   openInEditor(repoRoot: string, path: string, line: number): Promise<void>;
@@ -391,8 +390,6 @@ export function createVsCodeBridge(): GitBridge {
     checkoutCommit: (repoRoot, hash) => call<void>({ type: 'checkoutCommit', repoRoot, hash }),
     createBranchAtCommit: (repoRoot, name, hash) =>
       call<void>({ type: 'createBranchAtCommit', repoRoot, name, hash }),
-    openGitLogPanel: (repoRoot, pathFilter) =>
-      call<void>({ type: 'openGitLogPanel', repoRoot, pathFilter }),
     openStashPanel: (repoRoot) => call<void>({ type: 'openStashPanel', repoRoot }),
     openCommitDiffTab: (target, newWindow) =>
       call<{ newWindow: boolean }>({ type: 'openCommitDiffTab', target, ...(newWindow ? { newWindow } : {}) }),

@@ -2,15 +2,23 @@ import {
   ArrowUp,
   Check,
   ChevronRight,
+  Eraser,
   Folder,
+  FolderGit2,
+  FolderOpen,
   GitBranch,
   GitCommitHorizontal,
+  Globe,
+  MoreHorizontal,
+  Plus,
   Search,
   Tag,
   Trash2,
+  Users,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { buildRefRows, type RefRow } from '../../lib/refsTree';
+import type { WorktreeInfo } from '../../../shared/protocol';
 import { useActionStore } from '../../store/actionStore';
 import { useRepoStore } from '../../store/repoStore';
 import { branchMenuItems } from '../BranchActions';
@@ -39,7 +47,19 @@ export function RefsPane() {
   const repoRoot = useRepoStore((s) => s.activeRepoRoot);
   const logCommits = useRepoStore((s) => s.logCommits);
   const { loadBranches, loadTags, setLogQuery, runCommitAction } = useRepoStore.getState();
-  const { switchBranch, openPushTagDialog, deleteTag } = useActionStore.getState();
+  const {
+    switchBranch,
+    openPushTagDialog,
+    deleteTag,
+    openDialog,
+    loadWorktrees,
+    openWorktree,
+    openWorktreeDialog,
+    openRemotesDialog,
+    openCleanUpDialog,
+    openContributorsDialog,
+  } = useActionStore.getState();
+  const worktrees = useActionStore((s) => s.worktrees);
 
   const [filter, setFilter] = useState('');
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
@@ -50,7 +70,8 @@ export function RefsPane() {
   useEffect(() => {
     void loadBranches();
     void loadTags();
-  }, [repoRoot, logCommits, loadBranches, loadTags]);
+    void loadWorktrees();
+  }, [repoRoot, logCommits, loadBranches, loadTags, loadWorktrees]);
 
   const rows = useMemo(() => buildRefRows(branches, tags, filter, toggled), [branches, tags, filter, toggled]);
 
@@ -101,6 +122,76 @@ export function RefsPane() {
     });
   };
 
+  const openMore = (x: number, y: number) =>
+    setMenu({
+      x,
+      y,
+      items: [
+        {
+          type: 'item',
+          id: 'worktree',
+          label: 'New Worktree…',
+          icon: <Plus size={13} />,
+          onSelect: () => void openWorktreeDialog(),
+        },
+        {
+          type: 'item',
+          id: 'remotes',
+          label: 'Remotes…',
+          icon: <Globe size={13} />,
+          onSelect: () => void openRemotesDialog(),
+        },
+        {
+          type: 'item',
+          id: 'clean-up',
+          label: 'Clean Up Branches…',
+          icon: <Eraser size={13} />,
+          onSelect: () => void openCleanUpDialog(),
+        },
+        {
+          type: 'item',
+          id: 'contributors',
+          label: 'Contributors…',
+          icon: <Users size={13} />,
+          onSelect: () => void openContributorsDialog(),
+        },
+      ],
+    });
+
+  const openWorktreeMenu = (worktree: WorktreeInfo, x: number, y: number) =>
+    setMenu({
+      x,
+      y,
+      items: [
+        {
+          type: 'item',
+          id: 'open',
+          label: 'Open in New Window',
+          icon: <FolderOpen size={13} />,
+          disabled: worktree.isMissing || worktree.isCurrent || worktree.isBare,
+          onSelect: () => void openWorktree(worktree.path),
+        },
+        { type: 'separator', id: 'sep' },
+        {
+          type: 'item',
+          id: 'remove',
+          label: 'Remove Worktree…',
+          icon: <Trash2 size={13} />,
+          danger: true,
+          disabled: worktree.isMain || worktree.isCurrent || worktree.isLocked,
+          onSelect: () => openDialog({ kind: 'removeWorktree', worktree, isDirty: false }),
+        },
+      ],
+    });
+
+  const wanted = filter.trim().toLowerCase();
+  // A single one is just the repository itself
+  const shownWorktrees =
+    worktrees.length > 1
+      ? worktrees.filter((w) => `${w.name} ${w.branch ?? ''}`.toLowerCase().includes(wanted))
+      : [];
+  const isWorktreesOpen = wanted !== '' || !toggled.has('worktrees');
+
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const items = [...(listRef.current?.querySelectorAll<HTMLElement>('[role="treeitem"]') ?? [])];
     const at = items.indexOf(document.activeElement as HTMLElement);
@@ -144,6 +235,19 @@ export function RefsPane() {
               }}
             />
           </div>
+          <button
+            type="button"
+            className="dl-icon-btn"
+            title="Worktrees, remotes, contributors and more"
+            aria-label="More"
+            aria-haspopup="menu"
+            onClick={(e) => {
+              const box = e.currentTarget.getBoundingClientRect();
+              openMore(box.left, box.bottom + 2);
+            }}
+          >
+            <MoreHorizontal size={14} />
+          </button>
         </div>
         <div ref={listRef} className="dl-refs-list" role="tree" aria-label="Branches and tags" onKeyDown={onKeyDown}>
           <div
@@ -226,7 +330,47 @@ export function RefsPane() {
               </div>
             );
           })}
-          {rows.length === 0 && filter.trim() && <div className="dl-ref-more">Nothing matches.</div>}
+          {shownWorktrees.length > 0 && (
+            <div
+              className="dl-ref-row section"
+              style={{ paddingLeft: 8 }}
+              role="treeitem"
+              aria-expanded={isWorktreesOpen}
+              tabIndex={-1}
+              onClick={() => toggle('worktrees')}
+            >
+              <span className={`dl-chevron ${isWorktreesOpen ? 'open' : ''}`}>
+                <ChevronRight size={12} />
+              </span>
+              <span className="dl-ref-label">Worktrees</span>
+              <span className="dl-ref-count">{shownWorktrees.length}</span>
+            </div>
+          )}
+          {isWorktreesOpen &&
+            shownWorktrees.map((w) => (
+              <div
+                key={w.path}
+                className={`dl-ref-row ${w.isCurrent ? 'current' : ''}`}
+                style={{ paddingLeft: 8 + INDENT }}
+                role="treeitem"
+                aria-selected={false}
+                tabIndex={-1}
+                title={[w.path, w.branch ?? `On ${w.hash.slice(0, 7)}`, w.isMissing && 'Its folder is gone']
+                  .filter(Boolean)
+                  .join('\n')}
+                onClick={() => w.hash && show(w.branch ?? w.hash)}
+                onDoubleClick={() => !w.isCurrent && !w.isMissing && void openWorktree(w.path)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  openWorktreeMenu(w, e.clientX, e.clientY);
+                }}
+              >
+                <FolderGit2 size={13} className="dl-ref-icon" />
+                <span className="dl-ref-label">{w.name}</span>
+                {w.isMissing && <span className="dl-ab-badge">gone</span>}
+              </div>
+            ))}
+          {rows.length === 0 && shownWorktrees.length === 0 && filter.trim() && <div className="dl-ref-more">Nothing matches.</div>}
         </div>
       </nav>
       {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}

@@ -1,6 +1,6 @@
 # GitDesk — Progress & Architecture Handoff
 
-> **Current Version:** `0.10.0` (`main` branch)  
+> **Current Version:** `0.10.1` (`main` branch)  
 > **Target:** JetBrains WebStorm / IntelliJ IDEA–grade Git suite natively inside **Antigravity IDE**, **VS Code**, **Cursor**, and **Windsurf** (~620 KB `.vsix`, zero JVM overhead, zero `.idea` clutter).  
 > **Checks:** `npm run typecheck`, `npm test` and `npm run build`, also run by CI on Linux, Windows and macOS.
 
@@ -128,6 +128,6 @@ npm run package     # Package .vsix and copy automatically to ~/Downloads/
 
 ## 5. Open Work
 
-Done in 0.8.0 to 0.10.0: see `CHANGELOG.md`.
+Done in 0.8.0 to 0.10.1: see `CHANGELOG.md`.
 
 1. Measure a repository with thousands of changed files before and after the refresh changes.

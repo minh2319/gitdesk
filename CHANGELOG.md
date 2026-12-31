@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.1
+
+### Changed
+- New icon: a Git branch in white and violet on charcoal, which stands out on dark themes where the old one was hard to see. The icons of the Activity Bar and the editor tab match it.
+
 ## 0.10.0
 
 ### Added
